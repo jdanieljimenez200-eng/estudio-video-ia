@@ -1,0 +1,1085 @@
+{
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+const media = (r) => '/media?r=' + encodeURIComponent(r);
+const mini = (r) => '/mini?r=' + encodeURIComponent(r);
+const ESTADOS = { nueva: 'Nueva', 'en-proceso': 'En proceso', 'por-aprobar': 'Por aprobar', 'falta-material': 'Falta material', lista: 'Lista' };
+const COLUMNAS = [
+  ['Nuevas', 'var(--ink2)', ['nueva'], 'Tus ideas guardadas esperan aquí hasta que pulses “Empezar ya”.'],
+  ['En proceso', 'var(--acento)', ['en-proceso'], 'Lo que se está trabajando.'],
+  ['Te toca a ti', 'var(--naranja)', ['por-aprobar', 'falta-material'], 'Guiones y pruebas por aprobar, o clips que tienes que subir.'],
+  ['Listas', 'var(--verde)', ['lista'], 'Videos ya entregados.'],
+];
+const TIPOS = { crear: 'Video desde cero', editar: 'Editar un video', shorts: 'Sacar shorts', imagen: 'Post de imagen', virales: 'Buscar tendencias' };
+const TIPOS_FORM = ['crear', 'editar', 'shorts', 'imagen'];
+const FORMATOS = ['9x16', '4x5', '1x1', '16x9'];
+const VISTAS = { videos: 'Entregas', proyectos: 'Proyectos', borradores: 'Borradores', material: 'Material' };
+const TITULOS = { inicio: 'Inicio', ...VISTAS, virales: 'Virales', marcas: 'Marcas', skills: 'Skills', guia: 'Guía' };
+// Páginas de las herramientas externas que un agente puede pedir. El enlace sale de aquí, nunca de lo que escriba el agente.
+const EXTERNAS = { 'google flow': 'https://labs.google/fx/es/tools/flow', gemini: 'https://gemini.google.com/', capcut: 'https://www.capcut.com/', elevenlabs: 'https://elevenlabs.io/', heygen: 'https://app.heygen.com/', canva: 'https://www.canva.com/', 'google ai studio': 'https://aistudio.google.com/generate-speech', voicebox: 'https://github.com/jamiepine/voicebox', voicestudio: 'https://github.com/debpalash/VoiceStudio', 'fish audio': 'https://fish.audio/' };
+// Quién pone la voz: valor → [nombre, cómo se lee en la ficha, nota del formulario]. HeyGen la genera el agente; las demás, el usuario.
+const VOCES = {
+  ia: ['HeyGen', 'voz de HeyGen', 'La genera el agente con tu cuenta. El plan gratis da pocos segundos al mes.'],
+  google: ['Google AI Studio', 'voz de Google AI Studio', 'Gratis con tu cuenta de Google y con límite diario. Claude o Antigravity pueden generarla con tu Chrome. Google puede usar lo que escribas para mejorar sus modelos.'],
+  voicebox: ['Voicebox', 'voz de Voicebox', 'Gratis y sin límite. Es un programa que se instala y trabaja dentro de tu computadora.'],
+  voicestudio: ['VoiceStudio', 'voz de VoiceStudio', 'Gratis y sin límite. Se instala en tu computadora y ocupa unos 10 GB.'],
+  fish: ['Fish Audio', 'voz de Fish Audio', 'Ojo: su plan gratis es solo para uso personal. Para videos de un negocio pide un plan de pago.'],
+  propia: ['La grabo yo', 'voz grabada por ti', 'Grábala con el celular en un lugar sin ruido.'],
+  no: ['Sin voz', 'sin voz', ''],
+};
+const notaVoz = () => { const v = $('#f-voz').value, n = $('#f-voznota'); n.textContent = [VOCES[v]?.[2], ['', 'ia', 'no'].includes(v) ? '' : v === 'google' ? 'También puedes generarla tú y subir el audio.' : 'Al aprobar el guion te damos el texto exacto, y tú subes el audio aquí.'].filter(Boolean).join(' '); n.hidden = !n.textContent; };
+const ICONOS = {
+  inicio: '<path d="M4 11l8-7 8 7v8a1.500 1.500 0 0 1-1.500 1.500h-4V15h-5v5.500h-4A1.500 1.500 0 0 1 4 19z"/>',
+  videos: '<rect x="3.500" y="4.500" width="17" height="15" rx="3"/><path d="M10 9v6l5-3z"/>',
+  proyectos: '<path d="M3.500 7.500a2 2 0 0 1 2-2h4l2 2.500h7a2 2 0 0 1 2 2v7.500a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
+  borradores: '<path d="M6 3.500h8l4.500 4.500v11a1.500 1.500 0 0 1-1.500 1.500H6A1.500 1.500 0 0 1 4.500 19V5A1.500 1.500 0 0 1 6 3.500zM14 3.500V8h4.500M8 12.500h7M8 16h5"/>',
+  material: '<rect x="3.500" y="4.500" width="17" height="15" rx="3"/><circle cx="8.500" cy="9.500" r="1.500"/><path d="m4 17 5-4.500 3.500 3 3-2.500 4.500 4"/>',
+  virales: '<path d="M4 16.500l5-5 3.500 3.500L20 7.500M14.500 7.500H20V13"/>',
+  marcas: '<path d="M12.500 3.500H19A1.500 1.500 0 0 1 20.500 5v6.500l-8.400 8.400a1.500 1.500 0 0 1-2.100 0L4.100 14a1.500 1.500 0 0 1 0-2.100z"/><circle cx="16" cy="8" r="1.300"/>',
+  skills: '<path d="M12 3.500l2 5.500 5.500 2-5.500 2-2 5.500-2-5.500-5.500-2 5.500-2zM18.500 15.500v5M16 18h5"/>',
+  guia: '<path d="M12 6.500C10 5 7 4.500 3.500 4.500v13.500c3.500 0 6.500.5 8.500 2 2-1.500 5-2 8.500-2V4.500C17 4.500 14 5 12 6.500zM12 6.500V20"/>',
+  subir: '<path d="M12 15.500V4.500M7.500 9 12 4.500 16.500 9M4.500 15v3a1.500 1.500 0 0 0 1.500 1.500h12a1.500 1.500 0 0 0 1.500-1.500v-3"/>',
+  mas: '<path d="M12 5v14M5 12h14"/>', editar: '<path d="M4.500 19.500l1-4L16 5l3 3L8.500 18.500zM14 7l3 3"/>', shorts: '<path d="M7 8.500 19 18M7 15.500 19 6"/><circle cx="5.500" cy="7" r="2"/><circle cx="5.500" cy="17" r="2"/>',
+};
+const icono = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONOS[n]}</svg>`;
+const PAGINA = 60;
+let D = null, firma = '', vista = 'inicio', limite = PAGINA, elegidos = [], editando = null, abierta = null, reloj, detalle = '', subiendo = 0, sucio = false, edicion = null;
+let motor = localStorage.getItem('panel-motor') || 'claude';
+let equipo = { guion: 'claude', diseno: 'antigravity', revision: 'claude' };
+try { Object.assign(equipo, JSON.parse(localStorage.getItem('panel-equipo'))); } catch { /* ajuste dañado: se usa el de siempre */ }
+let modelos = {};
+try { modelos = JSON.parse(localStorage.getItem('panel-modelos')) || {}; } catch { /* ajuste dañado: se usa el sugerido */ }
+let filtro = localStorage.getItem('panel-marca') || '';
+
+// ---------- tema de la marca ----------
+// Los colores salen de la ficha; aquí solo se ajusta la claridad de los textos para que siempre se lean.
+const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const hex = (c) => '#' + c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
+const mezcla = (a, b, t) => hex(rgb(a).map((v, i) => v + (rgb(b)[i] - v) * t));
+const luz = (h) => rgb(h).map((v) => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+const contraste = (a, b) => { const [x, y] = [luz(a), luz(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+const legible = (c, fondos, hacia, min = 4.8) => { let r = c; for (let t = 0; t <= 1 && fondos.some((f) => contraste(r, f) < min); t += 0.05) r = mezcla(c, hacia, t); return r; };
+// El color principal de cada marca, como punto en las listas.
+const punto = (m) => { const c = m.tema && (m.tema.principal || m.colores.find((h) => { const v = rgb(h); return Math.max(...v) - Math.min(...v) > 40; })); return /^#[0-9a-f]{3,8}$/i.test(c || '') ? ` style="--punto:${c}"` : ''; };
+function temaDe(slug) {
+  const m = D?.marcas.find((x) => x.slug === slug), t = m?.tema;
+  if (!t) return null;
+  const saturado = (h) => { const c = rgb(h); return Math.max(...c) - Math.min(...c) > 40; };
+  const P = t.principal || m.colores.find(saturado); if (!P) return null;
+  let F = t.fondo || (matchMedia('(prefers-color-scheme:dark)').matches ? '#1b1b1d' : '#f5f5f7'), osc = luz(F) < 0.18;
+  while (osc ? luz(F) > 0.02 : luz(F) < 0.74) F = mezcla(F, osc ? '#000000' : '#ffffff', 0.08); // un fondo de tono medio no deja leer
+  const punta = osc ? '#ffffff' : '#000000', ink = legible(t.texto && contraste(t.texto, F) > 7 ? t.texto : mezcla(osc ? '#ffffff' : '#17171a', P, 0.05), [F], punta, 9);
+  const carta = osc ? mezcla(mezcla(F, '#ffffff', 0.09), P, 0.04) : mezcla(F, '#ffffff', 0.75), carta2 = osc ? mezcla(mezcla(F, '#ffffff', 0.14), P, 0.05) : mezcla(F, P, 0.07);
+  const fondos = [F, carta, carta2], acento = legible(P, [F], punta, 1.8);
+  const blanco = contraste(acento, '#ffffff') >= 4.5, sobre = blanco ? '#ffffff' : '#141414', S = t.segundo || P;
+  return { 'color-scheme': osc ? 'dark' : 'light', '--fondo': F, '--barra': F + 'e6', '--lateral': mezcla(F, P, osc ? 0.07 : 0.05) + 'c0', '--carta': carta, '--carta2': carta2, '--campo': osc ? mezcla(F, '#ffffff', 0.05) : '#ffffff',
+    '--ink': ink, '--ink2': legible(mezcla(ink, F, 0.38), fondos, punta), '--linea': ink + '24', '--linea2': ink + '48',
+    '--acento': blanco ? acento : legible(acento, ['#141414'], '#ffffff', 5), '--acento-h': mezcla(acento, blanco ? '#000000' : '#ffffff', 0.16), '--acento-t': legible(P, [mezcla(F, P, 0.14), mezcla(carta, P, 0.14), mezcla(carta2, P, 0.14)], punta), '--sobre': sobre,
+    '--suave': P + '24', '--foco': P + 'a0', '--luz1': P + (osc ? '55' : '4d'), '--luz2': S + (osc ? '3d' : '4d'), '--app1': mezcla(acento, '#ffffff', 0.18), '--app2': acento };
+}
+const CLAVES = ['color-scheme', ...'fondo barra lateral carta carta2 campo ink ink2 linea linea2 acento acento-h acento-t sobre suave foco luz1 luz2 app1 app2'.split(' ').map((k) => '--' + k)];
+const vestir = (el, t) => { for (const k of CLAVES) t?.[k] ? el.style.setProperty(k, t[k]) : el.style.removeProperty(k); };
+function pintarTema() {
+  const t = temaDe(vista === 'marcas' && detalle ? detalle : filtro);
+  vestir(document.documentElement, t); localStorage.setItem('panel-tema', JSON.stringify(t));
+  vestir($('#hoja'), temaDe($('#f-marca').value));
+}
+try { vestir(document.documentElement, JSON.parse(localStorage.getItem('panel-tema'))); } catch { /* sin tema guardado */ }
+// Modo claro, oscuro o automático, y barra lateral plegada: se recuerdan al volver a abrir el panel.
+{
+  const modo = $('#' + (['t-claro', 't-oscuro'].includes(localStorage.getItem('panel-modo')) ? localStorage.getItem('panel-modo') : 't-auto')), barra = $('#ui-colapso');
+  modo.checked = true; barra.checked = localStorage.getItem('panel-barra') === '1';
+  document.querySelectorAll('[name=ui-tema]').forEach((x) => x.addEventListener('change', () => localStorage.setItem('panel-modo', x.id)));
+  barra.addEventListener('change', () => localStorage.setItem('panel-barra', barra.checked ? '1' : ''));
+}
+
+const titulo = (t) => { const s = String(t).replace(/[-_]/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); };
+const nombreMarca = (s) => D.marcas.find((m) => m.slug === s)?.nombre || 'Sin marca';
+const fecha = (v) => { const d = typeof v === 'string' ? new Date(v.length === 10 ? v + 'T00:00' : v) : new Date(v); return isNaN(d) ? '' : d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }); };
+const peso = (b) => b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b > 1e6 ? Math.round(b / 1e6) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
+const deMarca = (l) => filtro ? l.filter((x) => x.marca === filtro) : l;
+
+function avisar(t, deshacer) { const a = $('#aviso'); a.textContent = t; if (deshacer) a.insertAdjacentHTML('beforeend', '<button class="btn llano" data-deshacer>Deshacer</button>'); if (a.matches(':popover-open')) a.hidePopover(); a.showPopover(); clearTimeout(reloj); reloj = setTimeout(() => a.hidePopover(), deshacer ? 10000 : 4500); }
+// ---------- ayudas con signo de interrogación ----------
+const AYUDAS = {
+  marca: 'Para qué empresa es. El video usará solo el logo, los colores, la música y el tono de esa marca.',
+  tipo: '<b>Video desde cero:</b> se crea con tu idea. <b>Editar un video:</b> arregla uno que ya grabaste. <b>Sacar shorts:</b> corta los mejores momentos de uno largo. <b>Post de imagen:</b> una foto fija para publicar.',
+  idea: 'Cuenta con tus palabras qué quieres lograr, qué debe decir y qué no debe aparecer. Mientras más claro, mejor sale el guion. Primero te enseña el guion para que lo apruebes.',
+  formato: 'La forma del video. 9:16 llena la pantalla del celular; 4:5 y 1:1 son para el feed; 16:9 es horizontal, para YouTube o televisión.',
+  duracion: 'Es opcional. Escribe cuántos segundos quieres, por ejemplo “30 s”. Si lo dejas vacío, el guion propone la duración y tú la apruebas.',
+  voz: 'Quién narra el video. <b>HeyGen</b> es automática: la genera el agente. Con las <b>gratis</b> te damos el texto, lo conviertes en voz en esa herramienta y subes el audio. <b>Sin voz:</b> solo textos, música y efectos.',
+  entrega: 'Es opcional. Sirve para recordarte la fecha; no programa ni publica nada.',
+  versiones: 'Elige una o varias. Todas salen del mismo video aprobado. Podrás cambiarlo al aprobar la prueba.',
+  copys: 'El texto para publicar tu video, adaptado a cada red, con sus hashtags. Elige dónde publicas y se escriben solos al entregar el final. No publica nada: tú copias y pegas.',
+  material: 'Fotos, videos o logos que quieres que aparezcan. Primero súbelos en la sección Material.',
+  peticiones: 'Cada tarjeta es un trabajo. Avanza de Nuevas a Listas; cuando esté en “Te toca a ti”, ábrela para aprobar o responder.',
+  virales: 'Videos de otras cuentas que te sirven de inspiración. “Adaptar a mi marca” crea una petición con esa idea; nunca se copia el video.',
+  equipo: 'Reparte el trabajo: una IA escribe el guion, otra diseña y otra revisa. Cada una gasta de su propio plan.',
+  consumo: 'Cuánto te queda de cada plan antes de que tengas que esperar. Se renueva solo, a la hora indicada.',
+  modelo: 'Los modelos ligeros van rápido y gastan poco. Los potentes cuidan más el detalle, pero tardan o gastan más.',
+  chrome: 'Los dos usan tu Chrome y tu cuenta de Google: la cuota o los créditos que se gastan son los mismos. Cambia de qué plan sale el trabajo de la IA. Claude se conecta con su extensión; Antigravity, con una función de Chrome que activas tú.',
+  opencode: 'Aquí salen los modelos de las cuentas que conectaste. <b>Los gratuitos pueden guardar lo que envías para mejorar el modelo</b>: no los uses con datos privados de tus clientes. Los demás cobran según tu cuenta.',
+  tope: 'Lo máximo que se puede gastar en este clip. Si Flow pide más, no genera nada y te avisa.',
+};
+const ayuda = (k, texto) => `<button type="button" class="ayuda" data-ayuda="${k}" ${texto ? `data-texto="${esc(texto)}"` : ''} aria-label="Ayuda">?</button>`;
+function verAyuda(b) {
+  const p = $('#pista-ayuda'), t = b.dataset.texto;
+  if (t) p.textContent = t; else p.innerHTML = AYUDAS[b.dataset.ayuda] || '';
+  if (p.matches(':popover-open')) p.hidePopover();
+  p.showPopover(); p.de = b; b.setAttribute('aria-describedby', 'pista-ayuda');
+  const r = b.getBoundingClientRect(), a = p.offsetWidth, h = p.offsetHeight;
+  p.style.left = Math.max(12, Math.min(innerWidth - a - 12, r.left + r.width / 2 - a / 2)) + 'px';
+  p.style.top = (r.top - h - 9 > 8 ? r.top - h - 9 : r.bottom + 9) + 'px';
+}
+function quitarAyuda() { const p = $('#pista-ayuda'); if (p.matches(':popover-open')) p.hidePopover(); p.de?.removeAttribute('aria-describedby'); p.de = null; }
+document.addEventListener('pointerover', (e) => { if (e.pointerType !== 'mouse') return; const b = e.target.closest?.('.ayuda'); if (b) { if ($('#pista-ayuda').de !== b) verAyuda(b); } else if ($('#pista-ayuda').de && $('#pista-ayuda').de !== document.activeElement) quitarAyuda(); });
+document.addEventListener('focusin', (e) => { const b = e.target.closest?.('.ayuda'); if (b?.matches(':focus-visible')) verAyuda(b); else if (!b) quitarAyuda(); });
+document.addEventListener('scroll', quitarAyuda, true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#pista-ayuda').de) { e.preventDefault(); e.stopPropagation(); quitarAyuda(); } }, true);
+document.addEventListener('pointerdown', (e) => { if (!e.target.closest?.('.ayuda')) quitarAyuda(); });
+
+// ---------- lupa sobre las fotos ----------
+let conLupa = localStorage.getItem('panel-lupa') !== '0', aumento = 2.5;
+const BOTON_LUPA = () => `<button type="button" class="b-lupa" data-lupa aria-pressed="${conLupa}" title="Lupa: pasa el mouse por la foto; con la rueda acercas más"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5M10.5 8v5M8 10.5h5"/></svg>Lupa</button>`;
+const fotoDe = (e) => (conLupa && e.target.matches?.('.visor img') ? e.target : null);
+function moverLupa(img, x, y) {
+  const l = $('#lupa'), r = img.getBoundingClientRect(), k = Math.min(r.width / img.naturalWidth, r.height / img.naturalHeight);
+  const an = img.naturalWidth * k, al = img.naturalHeight * k, px = x - r.left - (r.width - an) / 2, py = y - r.top - (r.height - al) / 2; // la foto puede no llenar su caja
+  if (!(px >= 0 && py >= 0 && px <= an && py <= al)) return quitarLupa();
+  if (l.src !== img.src) { l.src = img.src; l.style.backgroundImage = `url("${img.src}")`; }
+  if (!l.matches(':popover-open')) l.showPopover();
+  const d = l.offsetWidth / 2;
+  l.style.backgroundSize = `${an * aumento}px ${al * aumento}px`;
+  l.style.backgroundPosition = `${d - px * aumento}px ${d - py * aumento}px`;
+  l.style.transform = `translate(${x - d}px,${y - d}px)`;
+}
+function quitarLupa() { const l = $('#lupa'); if (l.matches(':popover-open')) l.hidePopover(); }
+document.addEventListener('pointermove', (e) => { const i = e.pointerType === 'mouse' && fotoDe(e); if (i && i.naturalWidth) moverLupa(i, e.clientX, e.clientY); else quitarLupa(); });
+document.addEventListener('wheel', (e) => { const i = fotoDe(e); if (!i || !$('#lupa').matches(':popover-open')) return; e.preventDefault(); aumento = Math.min(8, Math.max(1.5, aumento * (e.deltaY < 0 ? 1.18 : 1 / 1.18))); moverLupa(i, e.clientX, e.clientY); }, { passive: false });
+document.addEventListener('pointerleave', quitarLupa); document.addEventListener('keydown', quitarLupa);
+
+// ---------- eliminar y vaciar (se puede deshacer: el servidor solo los aparta) ----------
+let quitado = null;
+const listas = () => deMarca(D.peticiones).filter((p) => p.estado === 'lista' && situacion(p.id) !== 'trabajando');
+const cuantos = (r) => { const n = r.peticiones.length + r.virales.length, s = n === 1 ? '' : 's'; return r.virales.length ? `${n} viral${n === 1 ? '' : 'es'} eliminado${s}` : `${n} ${n === 1 ? 'petición eliminada' : 'peticiones eliminadas'}`; };
+async function quitar(que) {
+  const r = await api('quitar', que); if (!r) return;
+  if ($('#dlg').open) $('#dlg').close();
+  if (!r.peticiones.length && !r.virales.length) return avisar('No se eliminó nada: está en marcha o ya no existe.');
+  quitado = r; avisar(cuantos(r) + '.', true);
+}
+function vaciar(tipo) {
+  const v = tipo === 'virales', l = v ? deMarca(D.virales) : listas(); if (!l.length) return;
+  const n = l.length, donde = filtro ? ` de ${esc(nombreMarca(filtro))}` : new Set(l.map((x) => x.marca)).size > 1 ? ' de todas las marcas' : '';
+  porVaciar = v ? { virales: l.map(({ id, marca }) => ({ id, marca })) } : { peticiones: l.map((p) => p.id) };
+  mostrar(`<div class="dlg">${CERRAR}<h2>${v ? 'Vaciar virales' : 'Vaciar listas'}</h2><p class="idea">Se ${n === 1 ? 'eliminará' : 'eliminarán'} ${n} ${v ? (n === 1 ? 'viral' : 'virales') : (n === 1 ? 'petición lista' : 'peticiones listas')}${donde}. ${v ? 'Los enlaces y sus notas dejarán de verse aquí.' : 'Tus videos no se borran: siguen en Entregas.'}</p><div class="fila"><button class="btn peligro" data-vaciarya>Eliminar ${n}</button><button class="btn llano" data-cerrar>Cancelar</button></div></div>`, true);
+}
+let porVaciar = null;
+async function copiar(t) { try { await navigator.clipboard.writeText(t); avisar('Copiado: ' + t); } catch { avisar('No se pudo copiar. Texto: ' + t); } }
+async function api(accion, datos) {
+  try {
+    const r = await fetch('/api/' + accion, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error);
+    if (accion !== 'carpeta') await cargar();
+    return j;
+  } catch (e) { avisar(e instanceof TypeError ? 'El panel no responde.' : e.message); return null; }
+}
+
+const situacion = (id) => D.agente.actual?.id === id ? 'trabajando' : D.agente.cola.some((x) => x.id === id) ? 'cola' : '';
+const NOMBRES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', opencode: 'OpenCode', equipo: 'El equipo', usuario: 'Tú' };
+const PUESTOS = { guion: ['Guion', 'Propone la historia y los textos'], diseno: ['Diseño', 'Construye el video y saca la prueba'], revision: ['Revisión', 'Corrige la prueba y hace el video final'] };
+const FASES = [['guion', 'Guion'], ['diseno', 'Diseño'], ['revision', 'Revisión'], ['final', 'Final']];
+const HACE = { guion: 'escribiendo el guion', diseno: 'diseñando', revision: 'revisando', final: 'haciendo el final', flow: 'generando en Flow', voz: 'generando la voz', copys: 'escribiendo los copys' };
+const haciendo = (a) => `${esc(NOMBRES[a.motor])} está ${HACE[a.fase] || 'trabajando'}${a.modelo ? ` con ${esc(nombreModelo(a.motor, a.modelo) || a.modelo)}` : ''}`;
+const chip = (p) => ({ trabajando: `<span class="chip">${esc(NOMBRES[D.agente.actual?.motor])} ${HACE[D.agente.actual?.fase] || 'trabajando'}</span>`, cola: '<span class="chip">En cola</span>' }[situacion(p.id)] || { 'por-aprobar': '<span class="chip nar">Por aprobar</span>', 'falta-material': '<span class="chip nar">Sube material</span>' }[p.estado] || '');
+const elegido = () => {
+  const l = D.agente.motores;
+  if (motor === 'equipo') { const falta = Object.values(equipo).map((x) => l.find((m) => m.id === x)).find((m) => !m?.listo); return { id: 'equipo', nombre: 'El equipo', listo: !falta, falta }; }
+  return l.find((m) => m.id === motor) || l[0];
+};
+// ---------- modelo de cada IA ----------
+const listaModelos = (ia) => D.agente.motores.find((m) => m.id === ia)?.modelos || [];
+const modeloDe = (ia) => { if (ia === 'opencode') return listaModelos(ia).find((x) => x.id === modelos[ia]); const l = listaModelos(ia), m = l.find((x) => x.id === modelos[ia]) || l.find((x) => x.sugerido) || l[0]; return m?.veto && m.relevo ? l.find((x) => x.id === m.relevo) : m; };
+const modelosElegidos = () => Object.fromEntries(D.agente.motores.map((m) => [m.id, modeloDe(m.id)?.id]).filter(([, m]) => m));
+const nombreModelo = (ia, id) => listaModelos(ia).find((m) => m.id === id)?.nombre || '';
+const quienDisena = () => motor === 'equipo' ? equipo.diseno : elegido().id;
+function pintarModelo() {
+  soltarVetado();
+  const l = usados().map((ia) => [ia, modeloDe(ia)]).filter(([, m]) => m), m = modeloDe(quienDisena());
+  const elegir = sinModelo();
+  $('#b-modelo').hidden = !l.length && !elegir;
+  $('#b-modelo').innerHTML = [...l.map(([, x]) => esc(x.nombre)), elegir && 'Elegir modelo de OpenCode'].filter(Boolean).join(' · ') + '<span class="sr-only">. Cambiar modelo</span>';
+  $('#muestra').hidden = !m?.nivel;
+  if (m?.nivel) { $('#muestra canvas').dataset.demo = m.nivel; $('#muestra b').textContent = m.nombre; $('#muestra').setAttribute('aria-label', `Resultado esperado con ${m.nombre}: ${m.espera} Cambiar modelo`); DEMO.arrancar(); }
+}
+// Si el modelo guardado dejó de estar disponible, se queda el relevo: no vuelve solo al que gasta más.
+function soltarVetado() { const m = listaModelos('claude').find((x) => x.id === modelos.claude); if (m?.veto) { modelos.claude = modeloDe('claude').id; localStorage.setItem('panel-modelos', JSON.stringify(modelos)); } }
+async function probarModelo(id, boton) {
+  boton.disabled = true; boton.textContent = 'Comprobando…';
+  const r = await api('probarmodelo', { modelo: id });
+  if (r) avisar(r.error || (r.ok ? `${nombreModelo('claude', id)} ya está disponible.` : `${nombreModelo('claude', id)}: ${r.aviso.toLowerCase()}.`));
+  if ($('#dlg .mods')) verModelos('claude');
+}
+// OpenCode puede traer cientos de modelos: se agrupan por proveedor y se buscan. No se sugiere ninguno.
+function verModelosOC() {
+  const l = listaModelos('opencode'), m = modeloDe('opencode'), x = D.agente.motores.find((y) => y.id === 'opencode');
+  const fila = (o) => `<button class="mod ${o === m ? 'si' : ''}" role="radio" aria-checked="${o === m}" data-modelo="${esc(o.id)}" data-ia="opencode" data-busca="${esc(norma(o.id))}"><span class="mod-n"><b>${esc(o.nombre)}</b></span><small>${esc(o.gasto)}</small></button>`;
+  mostrar(`<div class="dlg modelos-oc">${CERRAR}<h2>Elige el modelo ${ayuda('opencode')}</h2>
+    <div class="vers">${D.agente.motores.map((y) => `<button class="btn ${y.id === 'opencode' ? 'si' : ''}" aria-pressed="${y.id === 'opencode'}" data-modelos="${y.id}">${esc(y.nombre)}</button>`).join('')}</div>
+    <p class="sua">OpenCode conecta casi cualquier IA: OpenRouter, DeepSeek, modelos de tu propia computadora y muchas más. Para un video completo elige un modelo potente; los pequeños suelen quedarse a medias.</p>
+    ${!x?.instalado ? '<div class="fila"><button class="btn pri" data-instalar="opencode">Activar OpenCode</button></div>' : `<div class="fila"><input type="search" id="oc-busca" placeholder="Buscar modelo o proveedor" aria-label="Buscar modelo"><button class="btn" data-instalar="opencode">Conectar otra IA</button><button class="btn" data-releer>Actualizar lista</button></div>
+    ${l.length ? Object.entries(Object.groupBy(l, (o) => o.grupo)).map(([g, os]) => `<section class="oc-g"><h3>${esc(g)}</h3><div class="mods" role="radiogroup" aria-label="${esc(g)}">${os.map(fila).join('')}</div></section>`).join('') + '<p class="sua" id="oc-nada" hidden>Ningún modelo coincide.</p>' : '<p class="idea">Leyendo tus modelos… Si no aparecen, pulsa “Actualizar lista”.</p>'}`}</div>`, true);
+}
+const sinModelo = (ias = usados()) => ias.includes('opencode') && !!D.agente.motores.find((m) => m.id === 'opencode')?.listo && !modeloDe('opencode');
+function verModelos(ia) {
+  ia = ia || (sinModelo() ? 'opencode' : quienDisena());
+  if (ia === 'opencode') return verModelosOC();
+  const l = listaModelos(ia), m = modeloDe(ia);
+  mostrar(`<div class="dlg modelos"><div class="mod-ver">${m ? `<canvas data-demo="${m.nivel}" width="270" height="480" aria-hidden="true"></canvas><p class="sua chico">Muestra ilustrativa dibujada por el panel, no por el modelo. El resultado real depende también de tu idea, la marca y tus grabaciones.</p>` : ''}</div><div>${CERRAR}<h2>Elige el modelo ${ayuda('modelo')}</h2>
+    <div class="vers">${D.agente.motores.map((x) => `<button class="btn ${x.id === ia ? 'si' : ''}" aria-pressed="${x.id === ia}" data-modelos="${x.id}">${esc(x.nombre)}</button>`).join('')}</div>
+    ${m ? `<div class="mods" role="radiogroup" aria-label="Modelo">${l.map((x) => `<button class="mod ${x === m ? 'si' : ''}" role="radio" aria-checked="${x === m}" data-modelo="${esc(x.id)}" data-ia="${ia}" ${x.veto ? 'disabled' : ''}><span class="mod-n"><b>${esc(x.nombre)}</b>${x.veto ? `<i class="chip veto">${esc(x.veto)}</i>` : x.sugerido ? '<i class="chip">Sugerido</i>' : ''}<span class="nivel" aria-hidden="true">${[1, 2, 3, 4].map((n) => `<i class="${n <= x.nivel ? 'on' : ''}"></i>`).join('')}</span></span><span>${esc(x.para)}</span><small>${esc(x.ritmo)} · ${esc(x.gasto)}</small></button>${x.veto ? `<button class="btn llano comprobar" data-probarmodelo="${esc(x.id)}">Comprobar ${esc(x.nombre)} otra vez</button>` : ''}`).join('')}</div>
+    <div class="esperar" aria-live="polite"><b>Qué esperar de ${esc(m.nombre)}</b><p>${esc(m.espera)}</p></div>` : `<p class="idea">Cuando actives ${esc(NOMBRES[ia])} aparecerán aquí sus modelos.</p>`}</div></div>`);
+  DEMO.arrancar();
+}
+async function empezar(id) {
+  const m = elegido();
+  if (!m.listo) { instalar(); return; }
+  if (sinModelo()) { verModelos('opencode'); avisar('Elige un modelo de OpenCode y vuelve a pulsar “Empezar ya”.'); return; }
+  const r = await api('empezar', { id, motor: m.id, equipo: m.id === 'equipo' ? equipo : undefined, modelos: modelosElegidos() });
+  if (r) avisar(r.espera ? 'En cola: empieza cuando termine la petición actual.' : m.nombre + ' ya está trabajando en ella.');
+  return r;
+}
+const SIS = () => D.agente.sistema || 'windows';
+const INSTALA_CLAUDE = 'curl -fsSL https://claude.ai/install.sh | bash', OPENCODE = [['Instalar OpenCode', 'npm install -g opencode-ai'], ['Conectar tu IA (elige el proveedor de la lista)', 'opencode auth login']];
+const PASOS_UNIX = { claude: [['Instalar Claude Code', INSTALA_CLAUDE], ['Iniciar sesión con tu cuenta', '~/.local/bin/claude auth login']], codex: [['Instalar Codex', 'npm install -g @openai/codex'], ['Iniciar sesión con tu cuenta de ChatGPT', 'codex login']], antigravity: [['Abrir Antigravity e iniciar sesión', 'agy']], opencode: OPENCODE };
+const PASOS = {
+  claude: [['Instalar Claude Code', 'irm https://claude.ai/install.ps1 | iex'], ['Iniciar sesión con tu cuenta', '& "$HOME\\.local\\bin\\claude.exe" auth login']],
+  codex: [['Iniciar sesión con tu cuenta de ChatGPT', '& (Get-ChildItem "$env:LOCALAPPDATA\\OpenAI\\Codex\\bin\\*\\codex.exe" | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName login']],
+  antigravity: [['Abrir Antigravity e iniciar sesión', '& "$env:LOCALAPPDATA\\agy\\bin\\agy.exe"']],
+  // El atajo .cmd evita el bloqueo de scripts que trae PowerShell de fábrica.
+  opencode: OPENCODE.map(([t, c]) => [t, c.replace(/^(npm|opencode)/, '$1.cmd')]),
+};
+function instalar(cual) {
+  const m = D.agente.motores.find((x) => x.id === cual) || elegido().falta || elegido(), win = SIS() === 'windows', pasos = (win ? PASOS : PASOS_UNIX)[m.id];
+  const falta = m.instalado ? '' : { claude: '', codex: win ? 'Primero instala la app de Codex desde la página de OpenAI. ' : '', opencode: '', antigravity: 'Primero instala Antigravity CLI desde antigravity.google. ' }[m.id];
+  mostrar(`<div class="dlg">${CERRAR}<h2>${m.listo ? 'Conectar otra IA' : 'Activar ' + esc(m.nombre)}</h2><p class="idea">${falta}Se hace una sola vez. Abre ${win ? 'PowerShell desde el menú Inicio' : 'la Terminal'} y pega ${pasos.length > 1 ? 'estos comandos, uno por uno' : 'este comando'}.</p>
+    ${pasos.map(([t, c]) => `<div class="grupo"><h3>${esc(t)}</h3><div class="fila" style="margin:0"><code>${esc(c)}</code><button class="btn" data-copiar="${esc(c)}">Copiar</button></div></div>`).join('')}${m.id === 'opencode' ? '<div class="grupo"><h3>Usar modelos de tu computadora</h3><p class="sua">Instala Ollama o LM Studio y descarga un modelo. Luego conéctalo siguiendo <a href="https://opencode.ai/docs/providers/" target="_blank" rel="noopener noreferrer">la guía de OpenCode</a>. No sale nada de tu equipo, pero necesitas una computadora potente.</p></div>' : ''}<p class="idea">Después vuelve aquí: el panel lo detecta en unos segundos. Tus contraseñas y claves las guarda ${esc(m.nombre)}; el panel nunca las ve.</p></div>`);
+}
+
+// ---------- cuánto queda de cada plan ----------
+let gasto = null, gastoVisto = 0;
+const usados = () => motor === 'equipo' ? [...new Set(Object.values(equipo))] : [elegido().id];
+// Antigravity reparte su plan en dos grupos: cuenta el del modelo elegido.
+const propios = (id) => (gasto?.[id]?.limites || []).filter((l) => !l.grupo || l.grupo === (modeloDe(id)?.grupo || 'Gemini'));
+const nivel = (q) => q <= 10 ? 'poco' : q <= 30 ? 'medio' : '';
+const barra = (l) => `<span class="barra ${nivel(l.queda)}"><i style="width:${l.queda}%"></i></span>`;
+const cuando = (t) => { if (!t) return ''; const m = Math.round((t - Date.now()) / 60000); return m <= 0 ? 'ya se renovó' : m < 60 ? `se renueva en ${m} min` : m < 1440 ? `se renueva en ${Math.floor(m / 60)} h ${m % 60} min` : 'se renueva el ' + new Date(t).toLocaleString('es-MX', { weekday: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }); };
+async function medirGasto(ya) {
+  if (!ya && Date.now() - gastoVisto < 5 * 60000) return;
+  gastoVisto = Date.now();
+  try { const r = await fetch('/api/consumo' + (ya ? '?ya' : '')); if (r.ok) { gasto = await r.json(); pintarConsumo(); if ($('#dlg .gastos')) verConsumo(); } } catch { /* sin panel: ya lo avisa la franja de arriba */ }
+}
+function pintarConsumo() {
+  // Lo que antes frena el trabajo es el límite más bajo de cada agente.
+  const l = usados().map((id) => [id, propios(id).toSorted((a, b) => a.queda - b.queda)[0]]).filter(([, x]) => x);
+  $('#b-consumo').hidden = !gasto;
+  $('#b-consumo').innerHTML = l.map(([id, x]) => `<span class="linea-c"><span>${esc(NOMBRES[id])}</span><b>${x.queda}%</b></span>${barra(x)}`).join('') || 'Ver consumo';
+  $('#b-consumo').setAttribute('aria-label', 'Ver cuánto queda. ' + l.map(([id, x]) => `${NOMBRES[id]}: queda ${x.queda}%`).join('. '));
+}
+function verConsumo() {
+  const fila = (m) => {
+    const d = gasto?.[m.id], ls = d?.limites || [];
+    const por = Object.entries(Object.groupBy(ls, (x) => x.grupo || ''));
+    return `<div class="grupo"><h3>${esc(m.nombre)}</h3>${ls.length ? por.map(([g, l]) => (g ? `<p class="sua chico gr">Modelos ${esc(g)}</p>` : '') + l.map((x) => `<div class="limite"><div class="linea-c"><span>${esc(x.nombre)}</span><b>Queda ${x.queda}%</b></div>${barra(x)}<small>${esc(cuando(x.reinicia) || 'sin usar')}</small></div>`).join('')).join('') + (d.error ? `<p class="sua chico">${esc(d.error)} Este dato es de las ${new Date(d.visto).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })}.</p>` : '') : `<p class="sua">${!m.listo ? 'Falta activarlo.' : m.id === 'opencode' ? 'Depende de cada proveedor. Míralo en su página; con modelos de tu computadora no se gasta nada.' : m.id === 'codex' ? 'El panel todavía no puede consultar su consumo.' : esc(d?.error || 'Consultando…')}</p>`}</div>`;
+  };
+  mostrar(`<div class="dlg gastos">${CERRAR}<h2>Cuánto te queda ${ayuda('consumo')}</h2><p class="sua">Los planes informan un porcentaje, no un número de tokens. Consultarlo no gasta nada.</p>${D.agente.motores.map(fila).join('')}<div class="fila"><button class="btn" data-medir>Actualizar</button></div></div>`, true);
+}
+
+function verEquipo() {
+  mostrar(`<form class="dlg form" data-guardaequipo><div><button type="button" class="btn llano cierra" data-cerrar>Cancelar</button><h2>Trabajar en equipo ${ayuda('equipo')}</h2><p class="sua">Cada agente hace la parte que mejor le va. Tú sigues aprobando el guion y la prueba; del diseño a la revisión pasan solos.</p></div>
+    ${Object.entries(PUESTOS).map(([k, [t, ay]]) => `<label class="campo"><span>${t}</span><select name="${k}">${D.agente.motores.map((m) => `<option value="${m.id}" ${m.id === equipo[k] ? 'selected' : ''}>${esc(m.nombre)}${m.listo ? '' : ' (falta activar)'}</option>`).join('')}</select><small>${ay}</small></label>`).join('')}
+    <div class="fila"><button class="btn pri">Usar este equipo</button></div></form>`, true);
+}
+
+// ---------- piezas ----------
+const img = (r) => `<img loading="lazy" src="${esc(mini(r))}" alt="">`;
+function pieza({ attr, ruta, nombre, sub, chapa, audio, extra = '' }) {
+  return `<button class="pieza ${extra}" ${attr}><span class="marco ${ruta ? '' : 'falla'} ${audio ? 'audio' : ''}">${ruta ? img(ruta) : ''}${chapa ? `<span class="chapa">${esc(chapa)}</span>` : ''}</span><b>${esc(nombre)}</b><small>${esc(sub)}</small></button>`;
+}
+const piezaEntrega = (g) => pieza({ attr: `data-entrega="${esc(g.clave)}"`, ruta: g.versiones[0].ruta, nombre: titulo(g.tema), sub: [fecha(g.fecha), filtro ? '' : nombreMarca(g.marca)].filter(Boolean).join(' · '), chapa: g.versiones[0].tipo === 'image' ? 'Imagen' : (g.versiones[0].duracion.match(/[\d.]+ ?s/) || ['Video'])[0].replace(/\.0+ /, ' ') });
+const piezaProyecto = (p) => pieza({ attr: `data-proyecto="${esc(p.id)}"`, ruta: (p.previews[0] || p.hojas[0])?.ruta, nombre: titulo(p.nombre), sub: [fecha(p.fecha), filtro ? '' : nombreMarca(p.marca)].filter(Boolean).join(' · '), chapa: p.previews.length ? (p.previews.length === 1 ? '1 prueba' : p.previews.length + ' pruebas') : '' });
+const cuenta = (n, uno, varios) => n ? n + ' ' + (n === 1 ? uno : varios) : '';
+const partes = (b) => [cuenta(b.videos, 'video', 'videos'), cuenta(b.imagenes, 'imagen', 'imágenes'), cuenta(b.audios, 'audio', 'audios')].filter(Boolean);
+const piezaBorrador = (b) => pieza({ attr: `data-borrador="${esc(b.id)}"`, ruta: b.portada, nombre: titulo(b.nombre), sub: [fecha(b.fecha), filtro ? '' : nombreMarca(b.marca)].filter(Boolean).join(' · '), chapa: partes(b)[0] });
+const piezaMaterial = (m, extra) => pieza({ attr: `data-material="${esc(m.ruta)}"`, ruta: m.tipo === 'audio' ? null : m.ruta, nombre: m.nombre, sub: [fecha(m.fecha), peso(m.peso), filtro ? '' : nombreMarca(m.marca)].filter(Boolean).join(' · '), chapa: m.externo ? 'Subido por ti' : { video: 'Video', image: 'Imagen' }[m.tipo], audio: m.tipo === 'audio', extra });
+
+// ---------- vistas ----------
+const fmt = (f) => String(f || '').replace(/^(\d+)x(\d+)$/, '$1:$2');
+const contar = (l, uno, varios) => l.length + ' ' + (l.length === 1 ? uno : varios);
+function pintar(forzar) {
+  if (!D) return;
+  pintarTema();
+  const turno = deMarca(D.peticiones).filter((p) => /por-aprobar|falta-material/.test(p.estado)).length;
+  const grupo = (t, l) => (t ? `<h4>${t}</h4>` : '') + l.map((v) => `<a href="#${v}" class="${v === vista ? 'si' : ''}" ${v === vista ? 'aria-current="page"' : ''}>${icono(v)}${TITULOS[v]}${v === 'inicio' && turno ? `<span class="ojo" title="Te toca a ti">${turno}</span>` : ''}</a>`).join('');
+  $('#nav').innerHTML = grupo('', ['inicio']) + grupo('Biblioteca', ['videos', 'proyectos', 'borradores', 'material']) + grupo('Estudio', ['virales', 'marcas', 'skills', 'guia']);
+  for (const v of ['inicio', 'virales', 'marcas', 'skills', 'guia']) $('#v-' + v).hidden = vista !== v;
+  $('#v-lista').hidden = !VISTAS[vista];
+  $('#c-buscar').hidden = !VISTAS[vista] && !['virales', 'skills', 'guia'].includes(vista);
+  $('#filtro').hidden = ['guia', 'marcas', 'skills'].includes(vista);
+  $('#titulo').textContent = TITULOS[vista];
+  pintarMotor();
+  if (vista === 'inicio') pintarInicio(); else if (vista === 'marcas') pintarMarcas(forzar); else if (vista === 'virales') pintarVirales(); else if (vista === 'skills') pintarSkills(); else if (vista === 'guia') { if (forzar) pintarGuia(); } else pintarLista();
+}
+function pintarMotor() {
+  const a = D.agente, m = elegido();
+  if (!$('#motor').matches(':focus-within')) $('#motor').innerHTML = `<option value="equipo" ${m.id === 'equipo' ? 'selected' : ''}>En equipo</option>` + a.motores.map((x) => `<option value="${x.id}" ${x.id === m.id ? 'selected' : ''}>${esc(x.nombre)}${x.listo ? '' : ' (falta activar)'}</option>`).join('');
+  $('#estado-agente').innerHTML = a.actual ? `<i class="pto va"></i>${haciendo(a.actual)}` : m.id === 'equipo' && m.listo ? `<i class="pto"></i><span class="sr-only">${Object.entries(PUESTOS).map(([k, [t]]) => `${t}: ${esc(NOMBRES[equipo[k]])}`).join('. ')}</span>` : m.listo ? `<i class="pto"></i><span class="sr-only">${esc(m.nombre)} está libre</span>` : `<i class="pto no"></i>Falta un paso. <button class="btn llano" style="min-height:30px;padding:2px 6px" data-instalar>Activar${m.falta ? ' ' + esc(m.falta.nombre) : 'lo'}</button>`;
+  $('#b-equipo').hidden = m.id !== 'equipo';
+  $('.motor').classList.toggle('quieto', !a.actual && !!m.listo); $('.motor').classList.toggle('en-equipo', m.id === 'equipo');
+  pintarConsumo(); pintarModelo();
+}
+// ---------- bienvenida y revisión del equipo ----------
+// Se ve hasta que exista la primera petición; después no vuelve aunque se vacíe el tablero.
+function pintarBienvenida() {
+  if (D.peticiones.length || D.entregas.length) localStorage.setItem('panel-bienvenida', 'hecha');
+  const ver = !D.marcas.length || localStorage.getItem('panel-bienvenida') !== 'hecha', ia = elegido().listo && !sinModelo(), marca = D.marcas.length > 0;
+  $('#bienvenida').hidden = !ver;
+  for (const s of document.querySelectorAll('#v-inicio>section:not(#bienvenida):not(.foco)')) s.hidden = ver;
+  $('.foco').classList.toggle('nuevo', ver);
+  if (ver) $('#saludo').textContent = 'Te damos la bienvenida. Tres pasos y tu primer video.';
+  if (!ver) return;
+  const ahora = !ia ? 0 : !marca ? 1 : 2;
+  const pasos = [['Elige tu IA', ia ? `${elegido().nombre} ya puede trabajar. Puedes cambiarla abajo a la izquierda.` : 'Elige con cuál trabajar en “Trabajar con” y actívala. Vale Claude, Codex, Antigravity o casi cualquier otra con OpenCode.', ia ? '' : `<button class="btn pri" ${elegido().listo ? 'data-modelos' : 'data-instalar'}>${elegido().listo ? 'Elegir modelo' : 'Activar ' + esc(elegido().falta?.nombre || elegido().nombre)}</button>`],
+    ['Crea tu marca', marca ? `${D.marcas[0].nombre} está lista. Sube su logo y su música en Marcas.` : 'Nombre, colores y tono. Todos los videos usarán esos datos.', marca ? '' : `<button class="btn ${ahora === 1 ? 'pri' : ''}" data-nuevamarca>Crear marca</button>`],
+    ['Pide tu primer video', 'Escribe la idea. Primero te enseña el guion y nada se construye sin que lo apruebes.', marca ? `<button class="btn ${ahora === 2 ? 'pri' : ''}" data-pedir="${esc(D.marcas[0].slug)}">Pedir video</button>` : '']];
+  const h = `<ol class="bien">${pasos.map(([t, d, b], i) => `<li class="${i < ahora ? 'ya' : i === ahora ? 'va' : ''}"><i aria-hidden="true">${i < ahora ? '✓' : i + 1}</i><h3>${t}${i < ahora ? '<span class="sr-only"> (hecho)</span>' : ''}</h3><p>${esc(d)}</p>${b}</li>`).join('')}</ol><p class="sua">¿Algo no funciona? <button class="btn llano" data-revisar>Revisar mi equipo</button></p>`;
+  if ($('#bienvenida').dataset.h !== h) { $('#bienvenida').innerHTML = h; $('#bienvenida').dataset.h = h; }
+}
+async function verRevision() {
+  mostrar(`<div class="dlg revision">${CERRAR}<h2>Revisar mi equipo</h2><p class="sua">Comprobando los programas que usa el estudio…</p></div>`, true);
+  let l; try { const r = await fetch('/api/equipo'); if (!r.ok) throw 0; l = await r.json(); } catch { if ($('#dlg .revision')) $('#dlg .revision .sua').textContent = 'No se pudo revisar. Cierra la ventana negra del panel y vuelve a abrirlo.'; return; }
+  if (!$('#dlg .revision')) return;
+  const ias = D.agente.motores.filter((m) => m.listo), falta = l.filter((x) => !x.ok && !x.opcional).length + (ias.length ? 0 : 1);
+  const fila = (x) => `<li class="${x.ok ? 'ok' : x.opcional ? 'op' : 'no'}"><i aria-hidden="true">${x.ok ? '✓' : x.opcional ? '–' : '!'}</i><div><b>${esc(x.nombre)}</b><span>${esc(x.ok ? x.detalle || 'Listo' : x.opcional ? 'Opcional' : x.detalle || 'Falta')}</span><small>${esc(x.ok ? x.para : x.para + '. ' + x.arreglo)}</small></div></li>`;
+  $('#dlg .revision').innerHTML = `${CERRAR}<h2>Revisar mi equipo</h2><p class="sua">${falta ? (falta === 1 ? 'Falta una cosa' : `Faltan ${falta} cosas`) + ' para hacer videos.' : 'Todo listo para hacer videos.'}</p><ul class="rev">${fila({ nombre: 'Tu IA', ok: ias.length > 0, detalle: ias.map((m) => m.nombre).join(', '), para: 'Escribe los guiones y construye los videos', arreglo: 'Activa al menos una en “Trabajar con”.' })}${l.map(fila).join('')}</ul><div class="fila"><button class="btn" data-revisar>Revisar otra vez</button></div>`;
+}
+function pintarInicio() {
+  const h = new Date().getHours(), ps = deMarca(D.peticiones), a = D.agente;
+  $('#saludo').textContent = (h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches') + '. ¿Qué hacemos hoy?';
+  pintarBienvenida();
+  $('#vivo').innerHTML = a.actual ? `<button class="vivo" data-${a.actual.copys ? `copys="${esc(a.actual.copys)}"` : `peticion="${esc(a.actual.id)}"`}><i class="pto va"></i><div><b>${haciendo(a.actual)}${a.cola.length ? ` · ${a.cola.length} en cola` : ''}</b><span>${esc(a.actual.actividad)}</span></div></button>` : '';
+  $('#tablero').innerHTML = COLUMNAS.map(([nom, color, estados, vacio]) => {
+    const l = ps.filter((p) => estados.includes(p.estado === 'nueva' && situacion(p.id) === 'trabajando' ? 'en-proceso' : p.estado));
+    const fin = estados.includes('lista');
+    return `<div class="col" style="--c:${color}"><h3>${nom}${fin && l.length ? '<button class="btn llano vaciar" data-vaciar="listas">Vaciar</button>' : ''}<span>${l.length}</span></h3>${l.map((p) => `${fin ? '<div class="con-x">' : ''}<button class="ficha" data-peticion="${esc(p.id)}">${estados.includes('por-aprobar') ? vistaPrevia(p) : ''}${chip(p)}<small>${esc(nombreMarca(p.marca))}</small><p>${esc(p.idea)}</p><small>${esc([TIPOS[p.tipo], p.tipo === 'virales' ? '' : fmt(p.formato), p.entrega && 'para el ' + fecha(p.entrega)].filter(Boolean).join(' · '))}</small></button>${fin ? `<button class="quita" data-quitapeticion="${esc(p.id)}" title="Eliminar" aria-label="Eliminar petición: ${esc(p.idea.slice(0, 60))}">×</button></div>` : ''}`).join('') || `<p class="vacio">${vacio}</p>`}</div>`;
+  }).join('');
+  $('#ultimas').innerHTML = deMarca(D.entregas).slice(0, 12).map(piezaEntrega).join('') || '<p class="sua">Todavía no hay entregas.</p>';
+}
+// Lo último que hay que revisar: el video si lo hay; si no, la imagen que acompaña al guion.
+const vistaPrevia = (p) => p.medios[0] ? `<span class="previa ${p.medios[0].tipo === 'video' ? 'vid' : ''}"><img loading="lazy" src="${esc(mini(p.medios[0].ruta))}" alt=""></span>` : '';
+const buscado = () => $('#buscar').value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[-_]/g, ' ');
+const norma = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[-_]/g, ' ');
+function pintarLista() {
+  const q = buscado();
+  const [todo, pinta, txt] = { videos: [D.entregas, piezaEntrega, (g) => g.tema + ' ' + g.tipo + ' ' + g.versiones[0].descripcion], proyectos: [D.proyectos, piezaProyecto, (p) => p.nombre], borradores: [D.borradores, piezaBorrador, (b) => b.nombre], material: [D.material, (m) => piezaMaterial(m, ''), (m) => m.nombre] }[vista];
+  const l = deMarca(todo).filter((x) => !q || norma(txt(x)).includes(q));
+  $('#titulo').innerHTML = `${VISTAS[vista]}<small>${l.length}</small>`;
+  const zona = vista === 'material' && !q ? (filtro ? zonaHTML({ destino: 'externo', marca: filtro, texto: 'Subir material', sub: 'Clips de Google Flow, fotos, audios' }) : '') : '';
+  $('#lista').innerHTML = zona + l.slice(0, limite).map(pinta).join('') + (l.length ? '' : `<div class="nada"><h3>${q ? 'Nada coincide con tu búsqueda' : 'Aquí no hay nada todavía'}</h3></div>`);
+  $('#mas').hidden = l.length <= limite;
+}
+
+// ---------- subir archivos ----------
+const zonaHTML = ({ destino, marca, texto, sub, id = '', indice = '', acepta = '', varios = true }) => `<label class="zona" data-destino="${destino}" data-marca="${esc(marca)}" data-id="${esc(id)}" data-indice="${indice}">${icono('subir')}<b>${esc(texto)}</b><small>${esc(sub)}</small><input type="file" ${varios ? 'multiple' : ''} ${acepta ? `accept="${acepta}"` : ''}></label>`;
+function subirUno(archivo, marca, destino, nombre, avance) {
+  return new Promise((ok, mal) => {
+    const x = new XMLHttpRequest();
+    x.open('PUT', '/api/subir?' + new URLSearchParams({ marca, destino, nombre: nombre || archivo.name }));
+    x.upload.onprogress = (e) => e.lengthComputable && avance?.(Math.round(e.loaded / e.total * 100));
+    x.onload = () => { let j = {}; try { j = JSON.parse(x.responseText); } catch { /* respuesta vacía */ } x.status === 200 ? ok(j.ruta) : mal(new Error(j.error || 'No se pudo subir.')); };
+    x.onerror = () => mal(new Error('Se cortó la subida.'));
+    x.send(archivo);
+  });
+}
+async function recibir(zona, archivos) {
+  const d = { ...zona.dataset }, txt = $('small', zona);
+  if (!archivos.length) return;
+  subiendo++;
+  let bien = 0;
+  try {
+    for (const a of archivos) {
+      const ruta = await subirUno(a, d.marca, d.destino, '', (n) => { txt.textContent = `${a.name}: ${n} %`; });
+      bien++;
+      if (d.id) { await api('externo', { id: d.id, indice: Number(d.indice), ruta }); break; }
+    }
+    avisar(bien === 1 ? 'Archivo subido.' : bien + ' archivos subidos.');
+  } catch (e) { avisar(e.message); }
+  subiendo--;
+  firma = ''; await cargar();
+  if (d.id && $('#dlg').open) verPeticion(d.id);
+}
+for (const ev of ['dragover', 'dragleave', 'drop']) document.addEventListener(ev, (e) => {
+  const z = e.target.closest?.('.zona');
+  if (ev !== 'dragleave' && e.dataTransfer?.types.includes('Files')) e.preventDefault(); // que soltar fuera no abra el archivo
+  if (!z) return;
+  z.classList.toggle('sobre', ev === 'dragover');
+  if (ev === 'drop') recibir(z, [...e.dataTransfer.files]);
+});
+
+// ---------- virales ----------
+const plataforma = (u) => { try { const h = new URL(u).hostname; return /tiktok/.test(h) ? 'TikTok' : /instagram/.test(h) ? 'Instagram' : /youtu/.test(h) ? 'YouTube' : /facebook|fb\./.test(h) ? 'Facebook' : h.replace('www.', ''); } catch { return 'Enlace'; } };
+function pintarVirales() {
+  $('#b-vaciavirales').hidden = !deMarca(D.virales).length || !!buscado();
+  const q = buscado(), l = deMarca(D.virales).filter((v) => !q || norma([v.titulo, v.gancho, v.porque, v.adaptar, v.cuenta].join(' ')).includes(q));
+  const dato = (t, x) => x ? `<div><dt>${t}</dt><dd>${esc(x)}</dd></div>` : '';
+  $('#virales').innerHTML = l.map((v) => `<article><span class="chip">${esc(plataforma(v.url))}</span> <span class="sua chico">${esc([filtro ? '' : nombreMarca(v.marca), fecha(v.fecha), v.origen && v.origen !== 'usuario' ? 'Encontrado por ' + (NOMBRES[v.origen] || v.origen) : ''].filter(Boolean).join(' · '))}</span>
+    <h3>${esc(v.titulo || 'Sin título')}</h3>${v.cuenta ? `<p class="sua chico">${esc(v.cuenta)}</p>` : ''}
+    <dl>${dato('Gancho', v.gancho)}${dato('Por qué funciona', v.porque)}${dato('Cómo adaptarlo', v.adaptar)}${dato('Evitar', v.evitar)}</dl>
+    <div class="fila"><button class="btn pri" data-adaptar="${esc(v.id)}" data-marca="${esc(v.marca)}">Adaptar a mi marca</button>${v.url ? `<a class="btn" href="${esc(v.url)}" target="_blank" rel="noopener noreferrer">Ver video</a>` : ''}<button class="btn llano" data-viral="${esc(v.id)}" data-marca="${esc(v.marca)}">Anotar</button><button class="btn llano rojo" data-quitaviral="${esc(v.id)}" data-marca="${esc(v.marca)}">Eliminar</button></div></article>`).join('')
+    || `<div class="nada"><h3>${q ? 'Nada coincide con tu búsqueda' : 'Tu colección de virales está vacía'}</h3>${q ? '' : '<p class="sua">Guarda un enlace arriba, o pulsa “Buscar tendencias” para que el agente encuentre ejemplos de tu giro y te explique por qué funcionan.</p>'}</div>`;
+}
+function verViral(id, marca) {
+  const v = D.virales.find((x) => x.id === id && x.marca === marca); if (!v) return;
+  const c = (k, t, ay) => `<label class="campo"><span>${t}</span><textarea name="${k}" maxlength="1500" style="min-height:64px" placeholder="${ay}">${esc(v[k])}</textarea></label>`;
+  mostrar(`<form class="dlg form" data-guardaviral="${esc(id)}" data-marca="${esc(marca)}"><div><button type="button" class="btn llano cierra" data-cerrar>Cancelar</button><h2>Anotar viral</h2><p class="sua"><a href="${esc(v.url)}" target="_blank" rel="noopener noreferrer">${esc(v.url)}</a></p></div>
+    <label class="campo"><span>Título</span><input name="titulo" maxlength="200" value="${esc(v.titulo)}" placeholder="De qué trata"></label><label class="campo"><span>Cuenta</span><input name="cuenta" maxlength="100" value="${esc(v.cuenta)}" placeholder="@cuenta"></label>
+    ${c('gancho', 'Gancho', 'Qué pasa en los primeros 2 segundos')}${c('porque', 'Por qué funciona', 'Qué te hizo quedarte a verlo')}${c('adaptar', 'Cómo adaptarlo', 'Cómo se vería en tu marca')}${c('evitar', 'Evitar', 'Lo que no va con tu marca')}
+    <div class="fila"><button class="btn pri">Guardar</button><button type="button" class="btn llano" data-quitaviral="${esc(id)}" data-marca="${esc(marca)}">Eliminar</button></div></form>`, true);
+}
+// ---------- skills ----------
+const ORIGEN = (s) => !s.panel ? 'Del estudio' : s.panel.origen === 'github' ? 'GitHub' : 'Escrita por ti';
+function pintarSkills() {
+  const q = buscado(), l = D.skills.filter((s) => !q || norma(s.id + ' ' + s.descripcion).includes(q));
+  const tarjeta = (s) => `<button class="ficha skill ${s.activa ? '' : 'apagada'}" data-verskill="${esc(s.id)}"><b>${esc(titulo(s.id))}</b><p>${esc(s.descripcion || 'Sin descripción')}</p><small>${esc([ORIGEN(s), s.activa ? (s.claude ? '' : 'Solo Codex y Antigravity') : 'Apagada'].filter(Boolean).join(' · '))}</small></button>`;
+  const grupo = (t, ay, x) => x.length ? `<section><div class="tit"><h2>${t}</h2><span class="sua">${ay}</span></div><div class="sks">${x.map(tarjeta).join('')}</div></section>` : '';
+  $('#skills').innerHTML = grupo('Las que añadiste', '', l.filter((s) => s.panel)) + grupo('Las que trae el estudio', 'Hacen funcionar los videos y no se pueden apagar', l.filter((s) => !s.panel)) || '<div class="nada"><h3>Nada coincide con tu búsqueda</h3></div>';
+}
+async function verSkill(id) {
+  const s = D.skills.find((x) => x.id === id); if (!s) return;
+  let v; try { const r = await fetch('/api/skill?id=' + encodeURIComponent(id)); v = await r.json(); if (!r.ok) throw new Error(v.error); } catch (e) { return avisar(e.message); }
+  const p = s.panel;
+  mostrar(`<div class="dlg">${CERRAR}<h2>${esc(titulo(id))}</h2><p class="sua">${esc([ORIGEN(s), p?.fecha && 'añadida el ' + fecha(p.fecha), s.activa ? '' : 'apagada'].filter(Boolean).join(' · '))}</p>${p?.url ? `<p class="chico"><a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.url)}</a></p>` : ''}
+    <p class="idea">${esc(s.descripcion)}</p>
+    <div class="fila">${s.activa ? `<button class="btn pri" data-usarskill="${esc(id)}">Usar en una petición</button>` : `<button class="btn pri" data-encender="${esc(id)}">Encender</button>`}${p?.origen === 'escrita' && s.activa ? `<button class="btn" data-escribir="${esc(id)}">Editar</button>` : ''}${p && s.activa ? `<button class="btn" data-apagar="${esc(id)}">Apagar</button>` : ''}</div>
+    <div class="grupo texto" style="margin-top:20px">${mdSimple(v.cuerpo)}</div>
+    ${v.archivos.length > 1 ? `<div class="grupo"><h3>Archivos <span class="sua chico">${v.archivos.length}</span></h3><p class="chico sua">${v.archivos.slice(0, 60).map((a) => `<code>${esc(a)}</code>`).join('<br>')}</p></div>` : ''}</div>`);
+}
+async function escribirSkill(id) {
+  let v = {}; if (id) try { v = await (await fetch('/api/skill?id=' + encodeURIComponent(id))).json(); } catch { return avisar('El panel no responde.'); }
+  mostrar(`<form class="dlg form" data-guardaskill="${esc(id || '')}"><div><button type="button" class="btn llano cierra" data-cerrar>Cancelar</button><h2>${id ? 'Editar skill' : 'Escribir una skill'}</h2><p class="sua">Una skill es una receta que los agentes consultan cuando el trabajo la necesita.</p></div>
+    ${id ? '' : '<label class="campo"><span>Nombre</span><input name="nombre" required maxlength="60" placeholder="Ej. Ganchos de 2 segundos" autocomplete="off"></label>'}
+    <label class="campo"><span>Cuándo usarla</span><textarea name="descripcion" required maxlength="1000" style="min-height:72px" placeholder="Ej. Úsala siempre que haya que escribir el inicio de un reel">${esc(v.descripcion)}</textarea><small>El agente lee esto para decidir si la abre.</small></label>
+    <label class="campo"><span>Instrucciones</span><textarea name="cuerpo" required maxlength="60000" style="min-height:220px" placeholder="Explica paso a paso qué hacer, qué evitar y da uno o dos ejemplos">${esc(v.cuerpo)}</textarea></label>
+    <div class="fila"><button class="btn pri">${id ? 'Guardar cambios' : 'Crear skill'}</button></div></form>`, true);
+}
+let revisando = null;
+function revisarSkills(r) {
+  revisando = r;
+  const una = r.skills.filter((s) => !s.impide).length === 1;
+  mostrar(`<form class="dlg" data-instalaskills><button type="button" class="btn llano cierra" data-cerrar>Cancelar</button><h2>Revisa antes de instalar</h2><p class="sua"><a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(r.url)}</a></p>
+    <p class="idea">Una skill da instrucciones a tus agentes, y ellos trabajan en tu PC. Instala solo las de gente en la que confíes.</p>
+    <div class="grupo"><div class="lista">${r.skills.map((s) => `<div class="cand"><label><input type="checkbox" name="ids" value="${esc(s.id)}" ${s.impide ? 'disabled' : una ? 'checked' : ''}><span><b>${esc(titulo(s.id))}</b><span class="sua chico">${esc(s.descripcion || 'Sin descripción')}</span></span></label>
+      ${s.impide ? `<p class="chico ojo2">No se puede instalar. ${esc(s.impide)}</p>` : s.avisos.map((a) => `<p class="chico ojo2">${esc(a)}</p>`).join('')}
+      <details><summary>Leer instrucciones y ver ${s.total === 1 ? 'su archivo' : 'sus ' + s.total + ' archivos'}</summary><pre>${esc(s.texto)}</pre>${s.total > 1 ? `<p class="chico sua">${s.archivos.map((a) => `<code>${esc(a)}</code>`).join('<br>')}</p>` : ''}</details></div>`).join('')}</div></div>
+    <div class="fila"><button class="btn pri">Instalar las elegidas</button></div></form>`);
+}
+
+// ---------- marcas ----------
+const logoDe = (m) => { const l = m.logos.find((x) => /principal/.test(x.nombre)) || m.logos[0]; return l ? `<div class="logo ${/oro|blanco\./.test(l.nombre) && !/fondo/.test(l.nombre) ? 'osc' : ''}"><img src="${esc(media(l.ruta))}" alt="Logo de ${esc(m.nombre)}"></div>` : '<div class="logo">Sin logo</div>'; };
+const resumen = (m) => [[D.entregas, 'entrega', 'entregas'], [D.proyectos, 'proyecto', 'proyectos'], [D.material, 'archivo', 'archivos']].map(([l, a, b]) => contar(l.filter((e) => e.marca === m.slug), a, b)).join(' · ');
+// "Sitio web: …" -> etiqueta; lo que venga después del hueco es una aclaración.
+const etiqueta = (t) => { const [a, ...b] = t.split('…'), c = b.join(' ').replace(/[[\]]/g, '').replace(/\s+/g, ' ').trim(); return `<b style="font-weight:600">${esc(a.replace(/[:\s]+$/, '') || c)}</b>${a.trim() && c ? `<br><span class="sua chico">${esc(c)}</span>` : ''}`; };
+function pintarMarcas(forzar) {
+  if (!forzar && [...document.querySelectorAll('#v-marcas audio')].some((a) => !a.paused)) return; // no cortar la música
+  const m = D.marcas.find((x) => x.slug === detalle);
+  if (!m) {
+    $('#v-marcas').innerHTML = `<div class="mar">${D.marcas.map((x) => { const n = x.pendientes.length + x.faltan.length; return `<button class="abre" data-abremarca="${esc(x.slug)}">${logoDe(x)}<b>${esc(x.nombre)}</b><small>${n ? `${n} ${n === 1 ? 'dato' : 'datos'} por completar` : 'Ficha completa'} · ${contar(D.entregas.filter((e) => e.marca === x.slug), 'entrega', 'entregas')}</small><div class="tonos">${x.colores.slice(0, 7).map((c) => `<i style="background:${esc(c)}"></i>`).join('')}</div></button>`; }).join('')}<button class="mas" data-nuevamarca>${icono('mas')}Nueva marca</button></div>`;
+    return;
+  }
+  $('#titulo').innerHTML = `Marcas<small>${esc(m.nombre)}</small>`;
+  const vacio = (t) => `<p class="sua">${t}</p>`;
+  const z = (destino, texto, sub, acepta) => zonaHTML({ destino, marca: m.slug, texto, sub, acepta });
+  $('#v-marcas').innerHTML = `<div class="cabm">${logoDe(m)}<div><h2>${esc(m.nombre)}</h2><p class="sua">${resumen(m)}</p><div class="fila"><button class="btn pri" data-pedir="${esc(m.slug)}">Pedir un video</button><button class="btn" data-carpeta="marcas/${esc(m.slug)}">Abrir carpeta</button><a class="btn llano" href="#marcas">Todas las marcas</a></div></div></div>
+    ${m.pendientes.length || m.faltan.length ? `<div class="grupo"><h3>Por completar</h3>${m.faltan.length ? `<p class="sua" style="margin-bottom:8px">Falta subir: ${esc(m.faltan.join(', ').toLowerCase())}.</p>` : ''}<div class="lista">${m.pendientes.map((p, i) => `<form class="llena" data-llena="${i}"><label for="p${i}">${etiqueta(p.texto)}</label><input id="p${i}" data-fijo required maxlength="400" autocomplete="off" ${/#\[PENDIENTE/.test(p.linea) ? 'placeholder="#1E6E5E"' : ''}><button class="btn">Guardar</button></form>`).join('')}</div></div>` : ''}
+    <div class="grupo"><h3>Colores</h3><div class="colores">${m.colores.map((c) => `<button class="color" data-copiar="${esc(c)}" title="Copiar ${esc(c)}"><i style="background:${esc(c)}"></i>${esc(c)}</button>`).join('') || vacio('Sin colores en la ficha.')}</div></div>
+    <div class="grupo"><h3>Subir archivos</h3><div class="zonas">${z('logos', 'Logos', 'PNG o SVG sin fondo', '.png,.svg,.jpg,.jpeg,.webp')}${z('musica', 'Música', 'Solo con licencia', '.mp3,.wav,.m4a,.ogg')}${z('fuentes', 'Fuentes', 'TTF, OTF o WOFF', '.ttf,.otf,.woff,.woff2')}${z('recursos', 'Fotos y recursos', 'Productos, fondos, efectos')}${z('referencias', 'Referencias', 'Videos con el estilo que te gusta')}</div></div>
+    <div class="grupo"><h3>Plantillas aprobadas</h3><div class="lista">${m.plantillas.map((p) => `<div><b>${esc(titulo(p.nombre))}</b> <span class="sua chico">${esc(p.formato)}</span><p class="chico">${esc(p.descripcion)}</p></div>`).join('') || vacio('Ninguna todavía. Cuando un video te encante, pide guardarlo como plantilla.')}</div></div>
+    <div class="grupo"><h3>Música</h3><div class="lista">${m.musica.map((a) => `<div class="pista"><span>${esc(titulo(a.nombre.replace(/\.[^.]+$/, '')))}</span><audio controls preload="none" src="${esc(media(a.ruta))}"></audio></div>`).join('') || vacio('Sin música.')}</div></div>
+    ${m.referencias.length ? `<div class="grupo"><h3>Referencias de estilo</h3><div class="rej tira">${m.referencias.map((r) => pieza({ attr: `data-ver="${esc(r.ruta)}"`, ruta: r.tipo === 'audio' ? null : r.ruta, nombre: r.nombre, sub: 'Solo inspiración', audio: r.tipo === 'audio' })).join('')}</div></div>` : ''}`;
+}
+
+// Alta de marca en 4 pasos. Lo que quede vacío se guarda como pendiente en la ficha.
+const COLORES = [['c1', 'Principal'], ['c2', 'Secundario'], ['c3', 'Acento'], ['c4', 'Fondo'], ['c5', 'Texto']];
+let paso = 0, logoNuevo = null;
+function abrirAlta() {
+  paso = 0; logoNuevo = null;
+  const c = (k, t, ph = '', ex = '') => `<label class="campo"><span>${t}</span><input name="${k}" id="m-${k}" placeholder="${ph}" autocomplete="off" ${ex}></label>`;
+  const op = (k, t, l) => `<label class="campo"><span>${t}</span><select name="${k}"><option value="">Lo decido después</option>${l.map((x) => `<option>${x}</option>`).join('')}</select></label>`;
+  $('#alta').innerHTML = `<form class="dlg" id="f-alta" novalidate><button type="button" class="btn llano cierra" data-cerraralta>Cancelar</button><h2 id="m-tit">Nueva marca</h2><div class="avance" style="margin-top:16px">${'<i></i>'.repeat(4)}</div>
+    <div class="form" data-paso><h3>Quién es</h3>${c('nombre', 'Nombre de la marca', 'Ej. Café Luna', 'required maxlength="80"')}<p class="sua chico" id="m-carpeta">Lo demás es opcional: puedes completarlo cuando quieras.</p>${c('dedica', 'A qué se dedica', 'En una o dos frases')}<div class="dos">${c('web', 'Sitio web')}${c('eslogan', 'Eslogan')}</div>${c('publico', 'A quién le vende', 'Edad, perfil, intereses')}${c('lugar', 'Dónde está', 'Ciudad y país')}</div>
+    <div class="form" data-paso><h3>Cómo se ve</h3><label class="zona" id="z-logo">${icono('subir')}<b>Elige el logo</b><small>PNG o SVG sin fondo</small><input type="file" id="m-logo" accept=".png,.svg,.jpg,.jpeg,.webp"></label><div id="m-sug"></div><div class="dos">${COLORES.map(([k, t]) => `<div class="campo"><span>${t}</span><div class="tono"><input type="color" data-de="${k}" value="#888888" aria-label="Elegir color ${t.toLowerCase()}"><input name="${k}" id="m-${k}" placeholder="Sin definir" maxlength="7" aria-label="Código del color ${t.toLowerCase()}"></div></div>`).join('')}</div></div>
+    <div class="form" data-paso><h3>Cómo habla</h3><div class="dos">${op('tono', 'Tono', ['Cercano', 'Divertido', 'Premium', 'Serio y profesional', 'Juvenil', 'Técnico', 'Inspirador'])}${op('trato', 'Le habla de', ['tú', 'usted', 'vos'])}</div>${c('cta', 'Llamado a la acción', 'Ej. Agenda por WhatsApp')}<label class="campo"><span>Nunca hacer</span><textarea name="nunca" placeholder="Una regla por línea" maxlength="2000"></textarea></label></div>
+    <div class="form" data-paso><h3>Dónde está</h3><div class="dos">${c('instagram', 'Instagram', '@usuario')}${c('tiktok', 'TikTok', '@usuario')}${c('facebook', 'Facebook')}${c('youtube', 'YouTube')}</div>${c('whatsapp', 'WhatsApp')}</div>
+    <div class="fila" style="margin-top:24px"><button class="btn pri" id="m-sig">Siguiente</button><button type="button" class="btn" id="m-atras">Atrás</button></div></form>`;
+  verPaso(); $('#alta').showModal();
+}
+function verPaso() {
+  document.querySelectorAll('#alta [data-paso]').forEach((x, i) => { x.hidden = i !== paso; });
+  document.querySelectorAll('#alta .avance i').forEach((x, i) => x.classList.toggle('si', i <= paso));
+  $('#m-sig').textContent = paso === 3 ? 'Crear marca' : 'Siguiente'; $('#m-atras').hidden = !paso;
+}
+// Colores más presentes del logo; el usuario decide cuáles usar.
+async function coloresDe(archivo) {
+  const u = URL.createObjectURL(archivo), im = new Image(); im.src = u;
+  try { await im.decode(); } catch { return []; } finally { URL.revokeObjectURL(u); }
+  const c = document.createElement('canvas'); c.width = c.height = 72;
+  const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0, 72, 72);
+  const px = x.getImageData(0, 0, 72, 72).data, cubos = new Map();
+  for (let i = 0; i < px.length; i += 4) {
+    if (px[i + 3] < 200) continue;
+    const k = [px[i], px[i + 1], px[i + 2]].map((v) => v >> 5).join();
+    const b = cubos.get(k) || [0, 0, 0, 0]; b[0]++; for (let j = 0; j < 3; j++) b[j + 1] += px[i + j]; cubos.set(k, b);
+  }
+  const sal = [], total = [...cubos.values()].reduce((a, b) => a + b[0], 0);
+  for (const [n, r, g, b] of [...cubos.values()].sort((a, b) => b[0] - a[0])) {
+    if (n < total * 0.03) break; // bordes suavizados, no colores del logo
+    const p = [r / n, g / n, b / n];
+    if (sal.every((q) => Math.hypot(...p.map((v, i) => v - q[i])) > 48)) sal.push(p);
+    if (sal.length === 7) break;
+  }
+  return sal.map((p) => '#' + p.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('').toUpperCase());
+}
+
+// ---------- guía ----------
+function mdSimple(md) {
+  const t = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/(^|\s)_([^_]+)_/g, '$1<i>$2</i>');
+  const out = []; let lista = '', tabla = [];
+  const cierra = () => { if (lista) { out.push(`</${lista}>`); lista = ''; } if (tabla.length) { const [h, , ...f] = tabla; out.push(`<div class="tab"><table><tr>${h.map((c) => `<th>${t(c)}</th>`).join('')}</tr>${f.map((r) => `<tr>${r.map((c) => `<td>${t(c)}</td>`).join('')}</tr>`).join('')}</table></div>`); tabla = []; } };
+  for (const l of md.split(/\r?\n/)) {
+    if (/^\|/.test(l)) { if (lista) cierra(); tabla.push(l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim())); continue; }
+    const li = l.match(/^(?:([-*])|\d+\.)\s+(.*)/), h = l.match(/^(#{1,4})\s+(.*)/);
+    if (li) { const tipo = li[1] ? 'ul' : 'ol'; if (lista !== tipo) { cierra(); out.push(`<${tipo}>`); lista = tipo; } out.push(`<li>${t(li[2])}</li>`); continue; }
+    if (lista && /^\s+\S/.test(l)) { out.push(out.pop().replace(/<\/li>$/, ' ' + t(l.trim()) + '</li>')); continue; }
+    cierra();
+    if (h) { if (h[1].length > 1) out.push(`<h3>${t(h[2])}</h3>`); } else if (/^>/.test(l)) out.push(`<blockquote>${t(l.replace(/^>\s?/, ''))}</blockquote>`); else if (l.trim() && !/^-{3,}$/.test(l)) out.push(`<p>${t(l)}</p>`);
+  }
+  cierra();
+  return out.join('').replace(/<\/blockquote><blockquote>/g, ' ');
+}
+async function pintarGuia() {
+  if (edicion === null) { try { edicion = (await (await fetch('/api/guia')).json()).edicion || ''; } catch { edicion = ''; } }
+  if (vista !== 'guia') return;
+  const q = buscado();
+  const todo = [...GUIA, ...(edicion ? [{ id: 'catalogo', titulo: 'Todo lo que puedes pedir', html: mdSimple(edicion) }] : [])];
+  const limpio = (h) => norma(h.replace(/<[^>]+>/g, ' '));
+  const l = todo.filter((x) => !q || norma(x.titulo).includes(q) || limpio(x.html).includes(q));
+  $('#v-guia').innerHTML = `<div class="indice">${l.map((x) => `<a href="#guia/${x.id}">${esc(x.titulo)}</a>`).join('')}</div><div class="texto">${l.map((x) => `<article id="g-${x.id}"><h2>${esc(x.titulo)}</h2>${x.html}</article>`).join('') || '<p class="sua">No encontré eso en la guía.</p>'}</div>`;
+  if (detalle) document.getElementById('g-' + detalle)?.scrollIntoView();
+}
+
+// ---------- diálogos ----------
+const CERRAR = '<button class="btn llano cierra" data-cerrar>Cerrar</button>';
+// ---------- versiones del video final ----------
+const VERSIONES = [
+  ['normal', 'Normal', 'Full HD, máxima calidad', 'El video completo en Full HD. Es la medida con la que se publica en Instagram, TikTok, Facebook y YouTube.'],
+  ['4k', '4K', 'Pantallas grandes', 'El doble de ancho y de alto. Los textos y gráficos ganan nitidez; una grabación que no sea 4K solo se agranda. Tarda bastante más y pesa mucho más. Las redes suelen reducirlo a Full HD.'],
+  ['sin-musica', 'Sin música', 'Para usar audio de la red', 'El mismo video con voz y efectos, pero sin la canción, para que agregues un audio de tendencia dentro de Instagram o TikTok.'],
+  ['ligero', 'Ligero', 'Para WhatsApp', 'La misma medida con menos peso, para enviarlo rápido por WhatsApp o correo. Se pierde un poco de calidad.'],
+];
+const eligeVersiones = (l, id = '') => VERSIONES.map(([k, t, sub, ay]) => `<label class="ver-op"><input type="checkbox" name="versiones" value="${k}" ${(l?.length ? l : ['normal']).includes(k) ? 'checked' : ''} ${id ? `data-versionde="${esc(id)}"` : ''}><span><b>${t}</b><small>${sub}</small></span>${ayuda('', ay)}</label>`).join('');
+const marcadas = (caja) => [...caja.querySelectorAll('[name=versiones]:checked')].map((x) => x.value);
+
+const visor = (m) => `<div class="visor">${m.tipo === 'video' ? `<video controls autoplay playsinline src="${esc(media(m.ruta))}"></video>` : m.tipo === 'audio' ? `<audio controls autoplay src="${esc(media(m.ruta))}"></audio>` : `<img src="${esc(media(m.ruta))}" alt="">${BOTON_LUPA()}`}</div>`;
+const mostrar = (html, angosto) => { const d = $('#dlg'); if (revisando && !html.includes('data-instalaskills')) soltarRevision(); d.classList.toggle('angosto', !!angosto); d.innerHTML = html; abierta = null; copysAbierto = null; if (!d.open) d.showModal(); d.scrollTop = 0; };
+// ---------- copys con hashtags ----------
+const REDES = [['instagram', 'Instagram'], ['tiktok', 'TikTok'], ['facebook', 'Facebook'], ['youtube', 'YouTube']];
+let copysAbierto = null, porCopiar = {};
+const eligeRedes = (l) => REDES.map(([k, t]) => `<label class="ver-op"><input type="checkbox" name="copys" value="${k}" ${l?.includes(k) ? 'checked' : ''}><span><b>${t}</b></span></label>`).join('');
+const redesMarcadas = (caja) => [...caja.querySelectorAll('[name=copys]:checked')].map((x) => x.value);
+const redesUsuales = () => { try { return JSON.parse(localStorage.getItem('panel-redes')) || ['instagram', 'tiktok']; } catch { return ['instagram', 'tiktok']; } };
+function verCopys(clave, red, otros) {
+  const g = D.entregas.find((x) => x.clave === clave); if (!g) return; if (!D.agente.fallosCopys) return avisar('Para usar los copys, cierra la ventana negra del panel y vuelve a abrirlo.');
+  const id = 'copys:' + clave, s = situacion(id), c = g.copys, hay = REDES.filter(([k]) => c?.redes[k]?.length), falla = D.agente.fallosCopys[clave];
+  red = hay.some(([k]) => k === red) ? red : hay[0]?.[0];
+  porCopiar = {};
+  const boton = (k, t, v, pri) => { porCopiar[k] = v; return `<button type="button" class="btn ${pri ? 'pri' : ''}" data-copiacopy="${k}">${t}</button>`; };
+  const opcion = (o, i) => `<div class="grupo copy"><h3>${esc(o.enfoque || 'Opción ' + (i + 1))}</h3>${o.titulo ? `<p class="copy-tit">${esc(o.titulo)}</p>` : ''}<p class="copy-txt">${esc(o.texto)}</p><p class="copy-tags">${esc(o.hashtags.join(' '))}</p>
+    <div class="fila">${o.titulo ? boton(i + 't', 'Copiar título', o.titulo) : ''}${boton(i + 'c', o.titulo ? 'Copiar descripción' : 'Copiar todo', [o.texto, o.hashtags.join(' ')].filter(Boolean).join('\n\n'), true)}${o.hashtags.length ? boton(i + 'h', 'Solo hashtags', o.hashtags.join(' ')) : ''}<span class="sua chico">${[o.texto, o.hashtags.join(' ')].join('\n\n').trim().length} caracteres</span></div></div>`;
+  const pide = `<form class="form" data-pidecopys="${esc(clave)}"><fieldset><legend>¿Dónde lo vas a publicar? ${ayuda('copys')}</legend><div class="versiones">${eligeRedes(hay.length ? hay.map(([k]) => k) : redesUsuales())}</div></fieldset>
+    <label class="campo"><span>¿Algo que deba decir?</span><textarea name="indicaciones" maxlength="1000" style="min-height:72px" placeholder="Opcional: más corto, menciona la promoción de diciembre, sin emojis"></textarea></label>
+    <div class="fila"><button class="btn pri">${hay.length ? 'Escribir otros' : 'Escribir copys'}</button><span class="sua chico">Gasta de tu plan. No publica nada.</span></div></form>`;
+  const alto = copysAbierto?.clave === clave ? $('#dlg').scrollTop : 0;
+  mostrar(`<div class="dlg copys"><div><button type="button" class="btn llano cierra" data-entrega="${esc(clave)}">Volver</button><h2>Copys y hashtags</h2><p class="sua">${esc([titulo(g.tema), nombreMarca(g.marca)].join(' · '))}</p></div>
+    ${s ? `<div class="vivo"><i class="pto va"></i><div><b>${s === 'cola' ? 'En cola' : haciendo(D.agente.actual)}</b><span>${esc(s === 'cola' ? 'Empieza cuando termine lo actual.' : D.agente.actual.actividad)}</span></div><button class="btn" data-detener="${esc(id)}">${s === 'cola' ? 'Quitar' : 'Detener'}</button></div>` : ''}
+    ${falla && !s ? `<div class="nota"><b>No se pudieron escribir</b>${esc(falla)}</div>` : ''}
+    ${hay.length ? `<div class="vers">${hay.map(([k, t]) => `<button class="btn ${k === red ? 'si' : ''}" aria-pressed="${k === red}" data-copys="${esc(clave)}" data-red="${k}">${t}</button>`).join('')}</div>${c.aviso ? `<p class="sua chico" style="margin-top:12px">${esc(c.aviso)}</p>` : ''}<div class="copy-lista">${c.redes[red].map(opcion).join('')}</div>${s ? '' : `<details class="antes" ${otros ? 'open' : ''}><summary>Escribir otros</summary>${pide}</details>`}` : s ? '' : pide}</div>`, true);
+  copysAbierto = { clave, red }; $('#dlg').scrollTop = alto;
+}
+function verEntrega(clave, i = 0) {
+  const g = D.entregas.find((x) => x.clave === clave); if (!g) return;
+  const v = g.versiones[i];
+  const ext = (x) => x.nombre.split('.').pop().toLowerCase();
+  const nom = (x) => [x.variante ? titulo(x.variante) : 'Completa', x.version > 1 || g.versiones.some((o) => o.variante === x.variante && o.version > 1) ? 'v' + x.version : '', x.tipo === 'image' ? ext(x).toUpperCase() : ''].filter(Boolean).join(' ');
+  mostrar(`<div class="dlg par">${visor(v)}<div>${CERRAR}<h2>${esc(titulo(g.tema))}</h2><p class="sua">${esc([nombreMarca(g.marca), titulo(g.tipo), g.formato, v.duracion, fecha(g.fecha), peso(v.peso)].filter(Boolean).join(' · '))}</p>
+    ${g.versiones.length > 1 ? `<div class="vers">${g.versiones.map((x, n) => `<button class="btn ${n === i ? 'si' : ''}" aria-pressed="${n === i}" data-entrega="${esc(clave)}" data-n="${n}">${esc(nom(x))}</button>`).join('')}</div>` : ''}
+    <p class="idea">${esc(v.descripcion || 'Este archivo no tiene descripción en el registro.')}</p>
+    <div class="fila"><button class="btn pri" data-cambios="${esc(v.ruta)}" data-marca="${esc(g.marca)}" data-formato="${esc(g.formato)}">Pedir cambios</button><button class="btn" data-copys="${esc(clave)}">Copys y hashtags</button><button class="btn" data-carpeta="${esc(v.ruta)}">Abrir carpeta</button><button class="btn" data-copiar="${esc(v.ruta)}">Copiar ruta</button></div></div></div>`);
+}
+function verProyecto(id, i = 0) {
+  const p = D.proyectos.find((x) => x.id === id); if (!p) return;
+  const vs = [...p.previews, ...p.hojas], v = vs[i];
+  mostrar(`<div class="dlg ${v ? 'par' : ''}">${v ? visor(v) : ''}<div>${CERRAR}<h2>${esc(titulo(p.nombre))}</h2><p class="sua">${esc(nombreMarca(p.marca) + ' · última actividad ' + fecha(p.fecha))}</p>
+    ${vs.length ? `<div class="vers">${vs.map((x, n) => `<button class="btn ${n === i ? 'si' : ''}" aria-pressed="${n === i}" data-proyecto="${esc(id)}" data-n="${n}">${esc(x.nombre.replace(/\.[^.]+$/, ''))}</button>`).join('')}</div>` : '<p class="idea">Este proyecto no tiene pruebas guardadas en borradores.</p>'}
+    <div class="fila">${p.marca ? `<button class="btn pri" data-cambios="${esc(p.ruta)}" data-marca="${esc(p.marca)}">Pedir cambios</button>` : ''}<button class="btn" data-carpeta="${esc(p.ruta)}">Abrir carpeta</button><button class="btn" data-copiar="npx hyperframes preview ${esc(p.ruta)}">Copiar comando de vista previa</button></div></div></div>`);
+}
+// Carpeta de borradores: primero los videos y luego las imágenes, separados por subcarpeta.
+let borr = null;
+async function verBorrador(id) {
+  const b = D.borradores.find((x) => x.id === id); if (!b) return;
+  if (borr?.id !== id || borr.fecha !== b.fecha) {
+    try { const r = await fetch('/api/borrador?id=' + encodeURIComponent(id)); if (!r.ok) throw 0; borr = { id, fecha: b.fecha, grupos: await r.json() }; }
+    catch { return avisar('No se pudo abrir ese borrador.'); }
+  }
+  const carpeta = id === '.' ? 'borradores' : 'borradores/' + id;
+  mostrar(`<div class="dlg">${CERRAR}<h2>${esc(titulo(b.nombre))}</h2><p class="sua">${esc([nombreMarca(b.marca), ...partes(b), fecha(b.fecha)].join(' · '))}</p>
+    <div class="fila"><button class="btn" data-carpeta="${esc(carpeta)}">Abrir carpeta</button></div>
+    ${borr.grupos.map((g, gi) => { const max = g.todo ? Infinity : 24; return `<div class="grupo" style="margin-top:16px"><h3>${esc(g.carpeta || 'Principal')} <span class="sua chico">${g.archivos.length}</span></h3><div class="rej tira">${g.archivos.slice(0, max).map((m, i) => pieza({ attr: `data-hoja="${gi},${i}"`, ruta: m.tipo === 'audio' ? null : m.ruta, nombre: m.nombre, sub: peso(m.peso), chapa: { video: 'Video' }[m.tipo], audio: m.tipo === 'audio' })).join('')}</div>${g.archivos.length > max ? `<div class="fila"><button class="btn" data-todo="${gi}">Ver los ${g.archivos.length}</button></div>` : ''}</div>`; }).join('')}</div>`);
+}
+function verHoja(gi, i) {
+  const l = borr.grupos[gi].archivos, m = l[i], b = D.borradores.find((x) => x.id === borr.id);
+  mostrar(`<div class="dlg par">${visor(m)}<div>${CERRAR}<h2 style="overflow-wrap:anywhere">${esc(m.nombre)}</h2><p class="sua">${esc([titulo(b.nombre), `${i + 1} de ${l.length}`, fecha(m.fecha), peso(m.peso)].join(' · '))}</p>
+    <div class="fila"><button class="btn" data-borrador="${esc(b.id)}">Volver</button><button class="btn" data-hoja="${gi},${i - 1}" ${i ? '' : 'disabled'}>Anterior</button><button class="btn" data-hoja="${gi},${i + 1}" ${i < l.length - 1 ? '' : 'disabled'}>Siguiente</button></div>
+    <div class="fila">${b.marca ? `<button class="btn pri" data-cambios="${esc(m.ruta)}" data-marca="${esc(b.marca)}">Pedir cambios</button>` : ''}<button class="btn" data-carpeta="${esc(m.ruta)}">Abrir carpeta</button><button class="btn" data-copiar="${esc(m.ruta)}">Copiar ruta</button></div></div></div>`);
+}
+function verMaterial(ruta) {
+  const m = D.material.find((x) => x.ruta === ruta) || D.marcas.flatMap((x) => x.referencias).find((x) => x.ruta === ruta); if (!m) return;
+  mostrar(`<div class="dlg par">${visor(m)}<div>${CERRAR}<h2 style="overflow-wrap:anywhere">${esc(m.nombre)}</h2><p class="sua">${esc([m.marca !== undefined ? nombreMarca(m.marca) : 'Referencia', fecha(m.fecha), peso(m.peso)].join(' · '))}</p>
+    ${m.marca === null ? '<p class="idea">Está fuera de las carpetas de marca. Para usarlo, muévelo tú a la carpeta de su marca dentro de “entrada”.</p>' : ''}
+    <div class="fila">${m.marca ? `<button class="btn pri" data-usar="${esc(m.ruta)}" data-marca="${esc(m.marca)}">Usar en una petición</button>` : ''}<button class="btn" data-carpeta="${esc(m.ruta)}">Abrir carpeta</button><button class="btn" data-copiar="${esc(m.ruta)}">Copiar ruta</button></div></div></div>`);
+}
+const esFlow = (x) => /^google flow$/i.test(String(x.herramienta || '').trim());
+const esVozGoogle = (x) => /^google ai studio$/i.test(String(x.herramienta || '').trim()), conChrome = (x) => esFlow(x) || esVozGoogle(x);
+const clipEnMarcha = (p, i) => { const a = D.agente; return a.actual?.id === p.id && a.actual.clip === i ? 'Generando…' : a.cola.some((t) => t.id === p.id && t.clip === i) ? 'En cola' : ''; };
+function verFlow(id, i) {
+  const x = D.peticiones.find((p) => p.id === id)?.externos[i]; if (!x) return;
+  const voz = esVozGoogle(x), sitio = voz ? 'Google AI Studio' : 'Google Flow';
+  const listos = ['claude', 'antigravity'].filter((k) => D.agente.motores.find((m) => m.id === k)?.listo), quien = listos.includes(localStorage.getItem('panel-chrome')) ? localStorage.getItem('panel-chrome') : listos[0];
+  mostrar(`<form class="dlg form" data-flow="${esc(id)}" data-indice="${i}"><div><button type="button" class="btn llano cierra" data-peticion="${esc(id)}">Volver</button><h2>Generar con tu Chrome</h2><p class="sua">${voz ? `Abre ${sitio} en una pestaña nueva de tu Chrome, genera esta voz una sola vez con tu <b>cuota gratis</b> y la guarda en la petición.` : `Abre ${sitio} en una pestaña nueva de tu Chrome y genera este clip una sola vez, <b>con tus créditos</b>.`}</p></div>
+    ${D.agente.chrome ? '' : '<div class="grupo"><h3>Falta Google Chrome</h3><p class="sua chico">No está instalado en esta PC. Brave y Edge no sirven para esto. Instálalo, inicia sesión en Google y vuelve aquí.</p><div class="fila"><a class="btn" href="https://www.google.com/chrome/" target="_blank" rel="noopener noreferrer">Ir a la página de Chrome</a></div></div>'}
+    <fieldset><legend>Quién lo hace ${ayuda('chrome')}</legend><div class="seg" data-quien>${['claude', 'antigravity'].map((k) => `<label><input type="radio" name="motor" value="${k}" ${k === quien ? 'checked' : ''} ${listos.includes(k) ? '' : 'disabled'}><span>${esc(NOMBRES[k])}</span></label>`).join('')}</div></fieldset>
+    <div class="grupo"><h3>${i + 1}. ${esc(x.titulo || 'Clip')}</h3><p class="sua chico">${esc([x.formato, x.duracion].filter(Boolean).join(' · '))}</p><p class="idea" style="overflow-wrap:anywhere;white-space:pre-wrap">${esc(x.prompt)}</p></div>
+    ${voz ? '' : `<label class="campo"><span>Máximo de créditos para este clip ${ayuda('tope')}</span><input name="tope" type="number" min="1" max="1000" step="1" required value="${esc(localStorage.getItem('panel-tope') || 20)}" inputmode="numeric"><small>Si Flow pide más, no genera nada y te avisa.</small></label>`}
+    <p class="sua chico solo-claude">Antes: deja Chrome abierto, con la <a href="https://claude.ai/chrome" target="_blank" rel="noopener noreferrer">extensión de Claude</a> conectada y tu sesión de ${sitio} iniciada. No cierres esa pestaña mientras trabaja.</p>
+    <div class="solo-agy"><p class="sua chico">Antes: deja Chrome abierto con tu sesión de ${sitio} iniciada y activa “Allow remote debugging” en esta dirección. Al empezar, Chrome te pedirá permiso: tienes 60 segundos para aceptar, así que hazlo estando frente a la PC.</p>
+      <div class="fila"><button type="button" class="btn" data-copiar="chrome://inspect/#remote-debugging">Copiar dirección</button></div><p class="sua chico" style="margin-top:8px">Mientras esté activo, un programa autorizado puede controlar todo ese Chrome. Desactívalo al terminar.</p></div>
+    <div class="fila"><button class="btn pri" ${D.agente.chrome && listos.length ? '' : 'disabled'}>${voz ? 'Generar la voz' : 'Generar y gastar mis créditos'}</button></div></form>`, true);
+}
+function clipHTML(p, x, i) {
+  const nom = String(x.herramienta || 'Herramienta externa'), url = EXTERNAS[nom.toLowerCase()];
+  return `<div class="ext"><div><b>${i + 1}. ${esc(x.titulo || 'Clip')}</b> <span class="sua chico">${esc([nom, x.formato, x.duracion].filter(Boolean).join(' · '))}</span>${x.indicaciones ? `<p class="sua chico" style="margin-top:4px">${esc(x.indicaciones)}</p>` : ''}${x.prompt ? `<pre>${esc(x.prompt)}</pre>` : ''}
+    <div class="fila" style="margin-top:8px">${x.prompt ? `<button class="btn" data-copiarclip="${i}" data-id="${esc(p.id)}">Copiar texto</button>` : ''}${url ? `<a class="btn" href="${url}" target="_blank" rel="noopener noreferrer">Abrir ${esc(nom)}</a>` : ''}${clipEnMarcha(p, i) ? `<span class="chip">${clipEnMarcha(p, i)}</span>` : conChrome(x) && x.prompt && !x.archivo && p.estado === 'falta-material' ? `<button class="btn" data-verflow="${i}" data-id="${esc(p.id)}">Generar con mi Chrome</button>` : ''}</div></div>
+    <div>${x.archivo ? `${/\.(mp3|wav|m4a|ogg)$/i.test(x.archivo) ? `<audio controls preload="metadata" src="${esc(media(x.archivo))}" style="width:100%"></audio>` : `<img src="${esc(mini(x.archivo))}" alt="">`}<p class="chico" style="overflow-wrap:anywhere;margin-top:6px">${esc(x.archivo.split('/').pop())}</p><button class="btn llano" data-quitarclip="${i}" data-id="${esc(p.id)}">Cambiar</button>` : zonaHTML({ destino: 'externo', marca: p.marca, id: p.id, indice: i, varios: false, texto: 'Subir aquí', sub: 'Arrastra el archivo' })}</div></div>`;
+}
+const soltarRevision = () => { const t = revisando.token; revisando = null; api('skillDescartar', { token: t }); };
+let medio = null; // prueba que se está viendo dentro de la petición
+const visorPeticion = (m) => m.tipo === 'video' ? `<div class="visor"><video controls playsinline preload="metadata" src="${esc(media(m.ruta))}" data-ruta="${esc(m.ruta)}"></video></div>` : `<div class="visor"><img src="${esc(media(m.ruta))}" alt="Imagen que acompaña a la propuesta">${BOTON_LUPA()}</div>`;
+const pasosEquipo = (p) => { if (!p.equipo || !p.fase) return ''; const n = p.estado === 'lista' ? 4 : FASES.findIndex(([k]) => k === p.fase); return `<ol class="equipo">${FASES.map(([k, t], i) => `<li class="${i < n ? 'ya' : i === n ? 'va' : ''}" ${i === n ? 'aria-current="step"' : ''}><b>${t}</b><small>${esc(NOMBRES[p.equipo[k === 'final' ? 'revision' : k]])}</small></li>`).join('')}</ol>`; };
+const notaHTML = (n) => `<div class="nota ${n.de === 'usuario' ? 'yo' : ''}"><b>${esc(NOMBRES[n.de] || n.de)} · ${esc(fecha(n.fecha))}</b>${esc(n.texto)}</div>`;
+const entregaDe = (p) => D.entregas.find((g) => g.versiones.some((v) => v.ruta === p.resultado));
+function verPeticion(id) {
+  const p = D.peticiones.find((x) => x.id === id); if (!p) return;
+  // Al redibujar se conserva el mismo reproductor, para no perder el punto donde iba.
+  const previo = abierta === id ? $('#dlg video') : null;
+  if (abierta !== id) medio = null;
+  const m = p.medios.find((x) => x.ruta === medio) || p.medios[0];
+  // Lo último que dijo el agente va primero; lo anterior queda plegado para llegar pronto a los botones.
+  const antes = abierta === id && $('#dlg .antes')?.open, viejas = p.notas.slice(0, Math.max(0, p.notas.findLastIndex((n) => n.de !== 'usuario')));
+  const s = situacion(id), alto = abierta === id ? $('#dlg').scrollTop : 0, B = (k, t, c = 'pri') => `<button class="btn ${c}" data-${k}="${esc(id)}">${t}</button>`;
+  const principal = s ? B('detener', s === 'cola' ? 'Quitar de la cola' : 'Detener', '')
+    : { nueva: B('empezar', 'Empezar ya'), 'en-proceso': B('empezar', 'Continuar'), 'por-aprobar': B('aprobar', 'Aprobar y continuar') + B('corregir', 'Pedir cambios', ''), 'falta-material': B('materiallisto', 'Ya subí el material'), lista: B('corregir', 'Pedir cambios') }[p.estado];
+  mostrar(`<div class="dlg ${m ? 'par' : ''}">${m ? `<div class="lado">${visorPeticion(m)}${p.medios.length > 1 ? `<div class="vers">${p.medios.map((x) => `<button class="btn ${x === m ? 'si' : ''}" aria-pressed="${x === m}" data-medio="${esc(x.ruta)}">${esc(x.nombre.replace(/\.[^.]+$/, ''))}</button>`).join('')}</div>` : ''}<div class="fila"><button class="btn llano" data-carpeta="${esc(m.ruta)}">Abrir carpeta</button></div></div>` : ''}<div>${CERRAR}<h2>${esc(TIPOS[p.tipo] || 'Petición')}</h2><p class="sua">${esc([ESTADOS[p.estado], nombreMarca(p.marca), p.tipo === 'virales' ? '' : fmt(p.formato), p.duracion, p.versiones?.join() === 'normal' ? '' : p.versiones?.map((k) => VERSIONES.find(([x]) => x === k)?.[1]).join(' + '), VOCES[p.voz]?.[1], p.copys?.length && p.estado !== 'lista' && 'con copys', p.entrega && 'para el ' + fecha(p.entrega), 'creada el ' + fecha(p.creada)].filter(Boolean).join(' · '))}</p>
+    ${pasosEquipo(p)}${viejas.length ? `<details class="antes" ${antes ? 'open' : ''}><summary>Ver la idea y ${viejas.length === 1 ? 'la nota anterior' : 'las ' + viejas.length + ' notas anteriores'}</summary><p class="idea">${esc(p.idea)}</p>${viejas.map(notaHTML).join('')}</details>` : `<p class="idea">${esc(p.idea)}</p>`}
+    ${p.archivos.length ? `<div class="grupo"><h3>Material elegido</h3><div class="lista chico">${p.archivos.map((a) => `<div><code>${esc(a)}</code></div>`).join('')}</div></div>` : ''}
+    ${p.resultado ? `<div class="grupo"><h3>Resultado</h3><code>${esc(p.resultado)}</code><div class="fila"><button class="btn" data-carpeta="${esc(p.resultado)}">Abrir carpeta</button>${entregaDe(p) ? `<button class="btn" data-copys="${esc(entregaDe(p).clave)}">Copys y hashtags</button>` : ''}</div></div>` : ''}
+    ${p.notas.slice(viejas.length).map(notaHTML).join('')}
+    ${p.externos.length ? `<div class="grupo" style="margin-top:16px"><h3>Material que tienes que generar</h3><p class="sua" style="margin-bottom:8px">Copia cada texto, genera el clip o la voz en la herramienta, descarga el archivo y súbelo aquí.${p.externos.some(conChrome) ? ' Donde veas “Generar con mi Chrome”, Claude o Antigravity pueden hacerlo por ti.' : ''}</p><div class="lista">${p.externos.map((x, i) => clipHTML(p, x, i)).join('')}</div></div>` : ''}
+    ${s ? `<div class="vivo"><i class="pto va"></i><div><b>${s === 'cola' ? 'En cola' : haciendo(D.agente.actual)}</b><span>${esc(s === 'cola' ? 'Empieza cuando termine la petición actual.' : D.agente.actual.actividad)}</span></div></div>` : ''}
+    ${p.estado === 'por-aprobar' && p.propuesta === 'prueba' && !s && p.tipo !== 'imagen' ? `<fieldset style="margin-top:18px"><legend>Versiones que quieres recibir ${ayuda('versiones')}</legend><div class="versiones">${eligeVersiones(p.versiones, id)}</div></fieldset>` : ''}
+    ${p.rota ? '' : `<label class="campo" style="margin-top:18px"><span>Tu respuesta</span><textarea id="nota" maxlength="3000" style="min-height:72px" placeholder="Comentarios, cambios o respuestas a sus preguntas"></textarea></label>
+    <div class="fila">${principal}<button class="btn" data-nota="${esc(id)}">Solo guardar nota</button></div>
+    <div class="fila"><label class="sua chico" style="display:flex;align-items:center;gap:8px">Estado <select id="estado" data-estado="${esc(id)}">${Object.entries(ESTADOS).map(([k, n]) => `<option value="${k}" ${k === p.estado ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      <button class="btn llano" data-editar="${esc(id)}">Editar</button><button class="btn llano" data-archivar="${esc(id)}">Archivar</button></div>`}</div></div>`);
+  const nuevo = $('#dlg video');
+  if (previo && nuevo && previo.dataset.ruta === nuevo.dataset.ruta) nuevo.replaceWith(previo);
+  abierta = id; $('#dlg').scrollTop = alto;
+}
+function elegirArchivos() {
+  const marca = $('#f-marca').value;
+  if (!marca) { avisar('Primero elige la marca.'); $('#f-marca').focus(); return; }
+  const l = D.material.filter((m) => m.marca === marca);
+  mostrar(`<div class="dlg" id="elector"><div class="tit"><h2>Material de ${esc(nombreMarca(marca))}</h2><button class="btn pri der" data-cerrar>Listo</button></div><div class="rej">${l.map((m) => piezaMaterial(m, elegidos.includes(m.ruta) ? 'si' : '')).join('') || '<p class="sua">Esta marca todavía no tiene material.</p>'}</div></div>`);
+}
+
+// ---------- formulario ----------
+const SUGERENCIAS_TIPO = {
+  editar: [
+    ['Cortar silencios + subtítulos', 'Quita silencios y muletillas, añade subtítulos dinámicos con el estilo de la marca y cuida el ritmo.'],
+    ['Gancho en primeros 2 s', 'Pon un gancho visual y textual fuerte en los primeros 2 segundos para retener la atención.'],
+    ['Zooms + música de marca', 'Aplica zooms suaves en las frases clave, música de la marca debajo de la voz y transiciones limpias.'],
+    ['Cierre con llamado a la acción', 'Cierra con el logo y el llamado a la acción claro de la marca.'],
+  ],
+  shorts: [
+    ['Top 3 mejores momentos', 'Extrae los 3 mejores clips de 25 a 45 segundos con mayor potencial de retención.'],
+    ['Abrir con la frase más fuerte', 'Empieza cada short directo con la pregunta o afirmación más impactante, sin introducción lenta.'],
+    ['Reencuadre + subtítulos dinámicos', 'Adapta el encuadre al hablante, añade subtítulos palabra por palabra y título gancho arriba.'],
+    ['Ritmo ágil + CTA breve', 'Elimina pausas entre ideas, destaca palabras clave con el color de acento y cierra con CTA breve.'],
+  ],
+};
+const PLACEHOLDERS_IDEA = {
+  crear: 'Objetivo, mensaje principal, qué debe aparecer y qué no',
+  editar: 'Qué recortar, qué destacar, estilo de subtítulos, música y cierre',
+  shorts: 'Cuántos shorts sacar, duración de cada uno, enfoque del gancho y subtítulos',
+  imagen: 'Mensaje principal, elementos visuales que deben aparecer y llamado a la acción',
+};
+const INFO_FORMATOS = {
+  '9x16': ['9:16', 'Reels · Shorts'],
+  '4x5': ['4:5', 'Feed vertical'],
+  '1x1': ['1:1', 'Cuadrado'],
+  '16x9': ['16:9', 'Horizontal'],
+};
+let fuenteVideos = 'material';
+
+function videosDeMarca(marca) {
+  if (!D || !marca) return { material: [], entregas: [] };
+  const material = D.material.filter((m) => m.marca === marca && m.tipo === 'video').map((m) => ({
+    ruta: m.ruta,
+    nombre: m.nombre.replace(/\.[^.]+$/, ''),
+    sub: [fecha(m.fecha), peso(m.peso)].filter(Boolean).join(' · '),
+    chapa: m.externo ? 'Subido' : 'Crudo',
+  }));
+  const entregas = D.entregas.filter((g) => g.marca === marca && g.versiones[0]?.tipo === 'video').map((g) => {
+    const v = g.versiones[0];
+    return {
+      ruta: v.ruta,
+      nombre: titulo(g.tema),
+      sub: [fmt(g.formato), fecha(g.fecha)].filter(Boolean).join(' · '),
+      chapa: (v.duracion.match(/[\d.]+ ?s/) || ['Entrega'])[0].replace(/\.0+ /, ' '),
+    };
+  });
+  return { material, entregas };
+}
+
+function ajustarFuenteVideos() {
+  const marca = $('#f-marca').value;
+  if (!D || !marca) return;
+  if (elegidos.some((r) => r.startsWith('salida/'))) { fuenteVideos = 'entregas'; return; }
+  if (elegidos.some((r) => /^(entrada|material-externo)\//.test(r))) { fuenteVideos = 'material'; return; }
+  const { material, entregas } = videosDeMarca(marca);
+  if (!material.length && entregas.length) fuenteVideos = 'entregas';
+  else if (material.length) fuenteVideos = 'material';
+}
+
+function pintarVideosMarca() {
+  const tipo = $('#form').tipo?.value || 'crear';
+  const caja = $('#c-videos-marca');
+  const mostrarCaja = tipo === 'editar' || tipo === 'shorts';
+  caja.hidden = !mostrarCaja;
+  if (!mostrarCaja) return;
+  const marca = $('#f-marca').value;
+  const tit = tipo === 'shorts' ? 'Video base para sacar shorts' : 'Elige un video de la marca';
+  if (!marca) {
+    caja.innerHTML = `<div class="asist-cab"><b>${tit}</b></div><p class="asist-vacio">Primero elige una marca arriba para ver sus videos disponibles.</p>`;
+    return;
+  }
+  const { material, entregas } = videosDeMarca(marca);
+  const lista = fuenteVideos === 'entregas' ? entregas : material;
+  const nSel = elegidos.filter((r) => /\.(mp4|mov|webm|m4v)$/i.test(r)).length;
+  caja.innerHTML = `<div class="asist-cab">
+      <div><b>${tit}</b>${nSel ? ` <span class="chip">${nSel} ${nSel === 1 ? 'elegido' : 'elegidos'}</span>` : ''}</div>
+      <div class="asist-tabs" role="tablist" aria-label="Origen de videos">
+        <button type="button" role="tab" aria-selected="${fuenteVideos === 'material'}" class="${fuenteVideos === 'material' ? 'si' : ''}" data-tabvideo="material">Material <span>${material.length}</span></button>
+        <button type="button" role="tab" aria-selected="${fuenteVideos === 'entregas'}" class="${fuenteVideos === 'entregas' ? 'si' : ''}" data-tabvideo="entregas">Entregas <span>${entregas.length}</span></button>
+      </div>
+    </div>
+    ${lista.length ? `<div class="tira-videos">${lista.slice(0, 24).map((v) => {
+      const si = elegidos.includes(v.ruta);
+      return `<button type="button" class="vid-item ${si ? 'si' : ''}" aria-pressed="${si}" data-elegirvideo="${esc(v.ruta)}">
+        <span class="vid-mini"><img loading="lazy" src="${esc(mini(v.ruta))}" alt=""><span class="chapa">${esc(v.chapa)}</span></span>
+        <b>${esc(v.nombre)}</b><small>${esc(v.sub)}</small>
+      </button>`;
+    }).join('')}</div>` : `<div class="asist-vacio"><span>No hay videos en ${fuenteVideos === 'entregas' ? 'Entregas' : 'Material'} de ${esc(nombreMarca(marca))}.</span>${(fuenteVideos === 'material' && entregas.length) ? '<button type="button" class="btn llano chico" data-tabvideo="entregas">Ver entregas anteriores</button>' : (fuenteVideos === 'entregas' && material.length) ? '<button type="button" class="btn llano chico" data-tabvideo="material">Ver material crudo</button>' : ''}</div>`}`;
+}
+
+function pintarSugerencias() {
+  const tipo = $('#form').tipo?.value || 'crear';
+  const sugs = SUGERENCIAS_TIPO[tipo];
+  const caja = $('#c-sugerencias');
+  $('#f-idea').placeholder = PLACEHOLDERS_IDEA[tipo] || PLACEHOLDERS_IDEA.crear;
+  caja.hidden = !sugs;
+  if (!sugs) return;
+  const actual = $('#f-idea').value;
+  caja.innerHTML = `<div class="sug-cab"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9zM18.5 16l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg><span>Sugerencias para ${tipo === 'shorts' ? 'sacar shorts' : 'editar'}</span><small>Pulsa para añadir o quitar</small></div>
+    <div class="sug-lista">${sugs.map(([etq, txt]) => {
+      const activa = actual.includes(txt);
+      return `<button type="button" class="sug-chip ${activa ? 'activa' : ''}" aria-pressed="${activa}" data-sugidea="${esc(txt)}">${esc(etq)}</button>`;
+    }).join('')}</div>`;
+}
+
+function pintarAsistenteTipo() {
+  pintarVideosMarca();
+  pintarSugerencias();
+}
+
+function pintarElegidos() {
+  $('#f-sel').innerHTML = elegidos.map((r) => /\.(png|jpe?g|webp|gif|mp4|mov|webm|m4v)$/i.test(r) ? `<img src="${esc(mini(r))}" alt="${esc(r)}" title="${esc(r)}">` : `<code class="chico">${esc(r)}</code>`).join('');
+  $('#f-elegir').textContent = elegidos.length ? `Cambiar archivos (${elegidos.length})` : 'Elegir archivos';
+  if (!$('#c-videos-marca').hidden) pintarVideosMarca();
+}
+function llenar(c, id = null) {
+  editando = id;
+  const f = $('#form'); f.reset();
+  f.marca.value = c.marca || ''; f.idea.value = c.idea || ''; f.duracion.value = c.duracion || ''; f.entrega.value = c.entrega || ''; f.voz.value = c.voz || ''; $('#f-versiones').innerHTML = eligeVersiones(c.versiones); $('#f-copys').innerHTML = eligeRedes(c.copys); notaVoz();
+  f.tipo.value = TIPOS_FORM.includes(c.tipo) ? c.tipo : 'crear'; f.formato.value = FORMATOS.includes(c.formato) ? c.formato : '9x16';
+  elegidos = [...(c.archivos || [])]; ajustarFuenteVideos(); pintarElegidos(); pintarAsistenteTipo(); pintarTema();
+  $('#f-tit').textContent = id ? 'Editar petición' : 'Nueva petición';
+  $('#f-guardar').textContent = id ? 'Guardar cambios' : 'Solo guardar'; $('#f-ya').hidden = !!id;
+}
+function pedir(c, id) { if (!D.marcas.length) { ACCIONES.nuevamarca(''); return avisar('Primero crea tu marca: el video usará su logo y sus colores.'); } $('#dlg').close(); llenar(c, id); if (!$('#hoja').open) $('#hoja').showModal(); (c.marca ? $('#f-idea') : $('#f-marca')).focus(); }
+$('#form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target, id = editando;
+  const campos = { marca: f.marca.value, tipo: id && D.peticiones.find((p) => p.id === id)?.tipo === 'virales' ? 'virales' : f.tipo.value, idea: f.idea.value, formato: f.formato.value, duracion: f.duracion.value, entrega: f.entrega.value, archivos: elegidos, versiones: marcadas(f), copys: redesMarcadas(f) };
+  const ya = e.submitter?.id === 'f-ya';
+  $('#f-guardar').disabled = $('#f-ya').disabled = true;
+  const r = await (id ? api('cambiar', { id, campos }) : api('crear', campos));
+  $('#f-guardar').disabled = $('#f-ya').disabled = false;
+  if (r) { $('#hoja').close(); $('#spot-idea').value = ''; avisar(id ? 'Cambios guardados.' : 'Petición guardada.'); if (ya) await empezar(r.id); }
+});
+$('#f-marca').addEventListener('change', () => { if (elegidos.length) avisar('Quité los archivos: eran de otra marca.'); elegidos = []; ajustarFuenteVideos(); pintarElegidos(); pintarVideosMarca(); pintarTema(); });
+$('#f-tipos').addEventListener('change', () => { ajustarFuenteVideos(); pintarAsistenteTipo(); });
+$('#f-idea').addEventListener('input', () => { if (!$('#c-sugerencias').hidden) pintarSugerencias(); });
+// Enter en un campo corto no debe arrancar un agente por accidente.
+$('#form').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault(); });
+$('#f-elegir').addEventListener('click', elegirArchivos);
+
+// ---------- eventos ----------
+const nota = () => $('#nota')?.value.trim() || '';
+const ACCIONES = {
+  cerrar: () => $('#dlg').close(), cerrarhoja: () => $('#hoja').close(), cerraralta: () => $('#alta').close(),
+  copiar: (v) => copiar(v),
+  copys: (v, d) => verCopys(v, d.red),
+  copiacopy: async (v) => { try { await navigator.clipboard.writeText(porCopiar[v]); avisar('Copiado. Ya puedes pegarlo.'); } catch { avisar('No se pudo copiar. Selecciona el texto y usa Ctrl + C.'); } },
+  carpeta: async (v) => { if (await api('carpeta', { ruta: v })) avisar('Abriendo la carpeta en la PC…'); },
+  entrega: (v, d) => verEntrega(v, Number(d.n || 0)), proyecto: (v, d) => verProyecto(v, Number(d.n || 0)),
+  borrador: (v) => verBorrador(v), hoja: (v) => verHoja(...v.split(',').map(Number)), todo: (v) => { borr.grupos[v].todo = true; verBorrador(borr.id); },
+  peticion: (v) => verPeticion(v), medio: (v) => { medio = v; verPeticion(abierta); }, equipo: () => verEquipo(),
+  verskill: (v) => verSkill(v), escribir: (v) => escribirSkill(v),
+  usarskill: (v) => pedir({ marca: filtro, idea: `Usa la skill “${v}”.\n` }),
+  apagar: async (v) => { if (await api('skillEncender', { id: v, activa: false })) { $('#dlg').close(); avisar('Skill apagada. Los agentes ya no la usan.'); } },
+  encender: async (v) => { if (await api('skillEncender', { id: v, activa: true })) { $('#dlg').close(); avisar('Skill encendida.'); } }, ver: (v) => verMaterial(v),
+  material(v, d, b) {
+    if (!b.closest('#elector')) return verMaterial(v);
+    const si = !elegidos.includes(v);
+    elegidos = si ? [...elegidos, v] : elegidos.filter((x) => x !== v);
+    b.classList.toggle('si', si); b.setAttribute('aria-pressed', si); pintarElegidos();
+  },
+  tabvideo(v) { fuenteVideos = v; pintarVideosMarca(); },
+  elegirvideo(v) {
+    const si = !elegidos.includes(v);
+    elegidos = si ? [...elegidos, v] : elegidos.filter((x) => x !== v);
+    pintarElegidos();
+  },
+  sugidea(v) {
+    const el = $('#f-idea');
+    if (el.value.includes(v)) {
+      el.value = el.value.replace(v, '').replace(/\n{3,}/g, '\n\n').replace(/^[ \t]+|[ \t]+$/gm, '').trim();
+    } else {
+      const base = el.value.trim();
+      el.value = base ? (base.endsWith(':') ? base + ' ' + v : base + '\n' + v) : v;
+    }
+    pintarSugerencias();
+    el.focus();
+  },
+  pedir: (v, d) => pedir({ marca: v || filtro, tipo: d.tipo }),
+  usar: (v, d) => pedir({ marca: d.marca, tipo: /\.(mp4|mov|webm|m4v)$/i.test(v) ? 'editar' : 'crear', archivos: [v] }),
+  cambios: (v, d) => pedir({ marca: d.marca, tipo: /\.(png|jpe?g|webp)$/i.test(v) ? 'imagen' : 'editar', formato: d.formato, archivos: [v], idea: 'Cambios: ' }),
+  editar: (v) => pedir(D.peticiones.find((p) => p.id === v), v),
+  async nota(v) { if (!nota()) return $('#nota').focus(); if (await api('cambiar', { id: v, nota: nota() })) verPeticion(v); },
+  async aprobar(v) { if (await api('cambiar', { id: v, estado: 'en-proceso', nota: ('Aprobado. ' + nota()).trim() })) await seguir(v); },
+  async corregir(v) { if (!nota()) { avisar('Escribe qué quieres cambiar.'); return $('#nota').focus(); } if (await api('cambiar', { id: v, estado: 'en-proceso', nota: 'Cambios: ' + nota() })) await seguir(v); },
+  async materiallisto(v) {
+    const p = D.peticiones.find((x) => x.id === v), faltan = p.externos.map((x, i) => (x.archivo ? 0 : i + 1)).filter(Boolean);
+    if (faltan.length === p.externos.length && faltan.length && !nota()) return avisar('Sube al menos un archivo, o escribe cómo quieres seguir.');
+    if (await api('cambiar', { id: v, estado: 'en-proceso', nota: ['Material subido.', faltan.length ? `No pude generar: ${faltan.join(', ')}.` : '', nota()].filter(Boolean).join(' ') })) await seguir(v);
+  },
+  empezar: (v) => empezar(v),
+  detener: async (v) => { if (await api('detener', { id: v })) avisar('Detenida.'); },
+  modelos: (v) => verModelos(v),
+  modelo: (v, d) => { modelos[d.ia] = v; localStorage.setItem('panel-modelos', JSON.stringify(modelos)); const alto = $('#dlg').scrollTop; verModelos(d.ia); $('#dlg').scrollTop = alto; $('#dlg [aria-checked=true]')?.focus(); pintarMotor(); },
+  probarmodelo: (v, d, b) => probarModelo(v, b || document.activeElement),
+  instalar: (v) => instalar(v), revisar: () => verRevision(),
+  releer: async (v, d, b) => { b.disabled = true; b.textContent = 'Leyendo…'; await api('releermodelos', {}); await cargar(); if ($('#dlg .modelos-oc')) verModelos('opencode'); },
+  consumo: () => { verConsumo(); medirGasto(); }, medir: async () => { avisar('Consultando…'); await medirGasto(true); },
+  archivar: async (v) => { if (await api('archivar', { id: v })) { $('#dlg').close(); avisar('Petición archivada.'); } },
+  verflow: (v, d) => verFlow(d.id, Number(v)),
+  copiarclip: (v, d) => copiar(D.peticiones.find((p) => p.id === d.id).externos[v].prompt),
+  quitarclip: async (v, d) => { if (await api('externo', { id: d.id, indice: Number(v), ruta: '' })) verPeticion(d.id); },
+  abremarca: (v) => { location.hash = '#marcas/' + v; }, nuevamarca: () => abrirAlta(),
+  viral: (v, d) => verViral(v, d.marca),
+  ayuda: (v, d, b) => { if ($('#pista-ayuda').de !== b) verAyuda(b); },
+  lupa: (v, d, b) => { conLupa = !conLupa; localStorage.setItem('panel-lupa', conLupa ? '1' : '0'); b.setAttribute('aria-pressed', conLupa); },
+  quitaviral: (v, d) => quitar({ virales: [{ id: v, marca: d.marca }] }),
+  quitapeticion: (v) => quitar({ peticiones: [v] }),
+  vaciar: (v) => vaciar(v),
+  vaciarya: () => quitar(porVaciar),
+  deshacer: async () => { const q = quitado; quitado = null; if (q && await api('restaurar', q)) avisar('Listo, lo recuperé.'); },
+  adaptar(v, d) { const x = D.virales.find((y) => y.id === v && y.marca === d.marca); pedir({ marca: d.marca, idea: ['Adaptar la idea de este viral a la marca, sin copiar su contenido: ' + x.url, x.titulo, x.gancho && 'Gancho: ' + x.gancho, x.adaptar && 'Cómo adaptarlo: ' + x.adaptar, x.evitar && 'Evitar: ' + x.evitar].filter(Boolean).join('\n') }); },
+  tendencias() {
+    const m = filtro || $('#v-marca').value;
+    mostrar(`<form class="dlg form" data-buscatendencias><div>${CERRAR.replace('Cerrar', 'Cancelar').replace('<button', '<button type="button"')}<h2>Buscar tendencias</h2><p class="sua">El agente busca en internet videos que estén funcionando y te explica cómo llevarlos a tu marca. Gasta de tu plan.</p></div><label class="campo"><span>Marca</span><select name="marca" required><option value="">Elige la marca</option>${D.marcas.map((x) => `<option value="${esc(x.slug)}"${punto(x)} ${x.slug === m ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select></label><label class="campo"><span>Tema</span><input name="tema" maxlength="300" placeholder="Opcional: regreso a clases, dolor de espalda, regalos"></label><div class="fila"><button class="btn pri">Buscar ahora</button></div></form>`, true);
+  },
+};
+async function seguir(id) { if ($('#nota')) $('#nota').value = ''; await empezar(id); }
+document.addEventListener('click', (e) => {
+  if (e.target.matches?.('dialog') && e.target.id === 'dlg') return e.target.close();
+  const b = e.target.closest('button'); if (!b) return;
+  for (const k in b.dataset) if (Object.hasOwn(ACCIONES, k)) return ACCIONES[k](b.dataset[k], b.dataset, b);
+});
+document.addEventListener('submit', async (e) => {
+  const f = e.target, d = f.dataset;
+  if (f.id === 'form') return;
+  e.preventDefault();
+  if (f.id === 'spot') pedir({ marca: filtro, idea: $('#spot-idea').value.trim() });
+  else if (f.id === 'alta-viral') { const marca = $('#v-marca').value, r = await api('viral', { marca, url: $('#v-url').value }); if (r) { $('#v-url').value = ''; verViral(r.id, marca); } }
+  else if ('flow' in d) {
+    const tope = Number(new FormData(f).get('tope')), id = d.flow;
+    if (tope) localStorage.setItem('panel-tope', tope);
+    const motor = new FormData(f).get('motor'); localStorage.setItem('panel-chrome', motor);
+    const r = await api('flow', { id, motor, indice: Number(d.indice), tope, modelos: modelosElegidos() });
+    if (r) { avisar(r.espera ? 'En cola: empieza cuando termine lo actual.' : NOMBRES[motor] + ' está trabajando en tu Chrome.'); verPeticion(id); }
+  }
+  else if ('pidecopys' in d) {
+    const redes = redesMarcadas(f), m = elegido().id === 'equipo' ? equipo.guion : elegido().id;
+    if (!redes.length) return avisar('Elige al menos una red.');
+    if (!D.agente.motores.find((x) => x.id === m)?.listo) return instalar();
+    if (sinModelo([m])) return verModelos('opencode');
+    localStorage.setItem('panel-redes', JSON.stringify(redes));
+    const b = $('.btn.pri', f); b.disabled = true;
+    const r = await api('copys', { clave: d.pidecopys, redes, indicaciones: f.indicaciones.value, motor: m, modelos: modelosElegidos() });
+    b.disabled = false;
+    if (r) { avisar(r.espera ? 'En cola: empieza cuando termine lo actual.' : NOMBRES[m] + ' está escribiendo los copys.'); verCopys(d.pidecopys, redes[0]); }
+  }
+  else if ('guardaequipo' in d) { equipo = Object.fromEntries(new FormData(f)); localStorage.setItem('panel-equipo', JSON.stringify(equipo)); $('#dlg').close(); pintarMotor(); if (!elegido().listo) instalar(); }
+  else if (f.id === 'traer') {
+    const b = $('button', f); b.disabled = true; b.textContent = 'Trayendo…';
+    const r = await api('skillRevisar', { url: $('#s-url').value });
+    b.disabled = false; b.textContent = 'Revisar';
+    if (r) { $('#s-url').value = ''; revisarSkills(r); }
+  }
+  else if ('instalaskills' in d) {
+    const ids = new FormData(f).getAll('ids'); if (!ids.length) return avisar('Elige al menos una skill.');
+    if (await api('skillInstalar', { token: revisando.token, ids })) { revisando = null; $('#dlg').close(); avisar(ids.length === 1 ? 'Skill instalada.' : ids.length + ' skills instaladas.'); }
+  }
+  else if ('guardaskill' in d) { if (await api('skill', { id: d.guardaskill, ...Object.fromEntries(new FormData(f)) })) { $('#dlg').close(); avisar('Skill guardada.'); } }
+  else if (d.guardaviral) { if (await api('viral', { id: d.guardaviral, marca: d.marca, url: D.virales.find((x) => x.id === d.guardaviral && x.marca === d.marca).url, ...Object.fromEntries(new FormData(f)) })) { $('#dlg').close(); avisar('Guardado.'); } }
+  else if ('buscatendencias' in d) {
+    const t = f.tema.value.trim(), r = await api('crear', { marca: f.marca.value, tipo: 'virales', idea: 'Buscar videos virales y tendencias actuales para la marca' + (t ? ' sobre: ' + t : '') + '.' });
+    if (r) { $('#dlg').close(); await empezar(r.id); }
+  }
+  else if (d.llena) { const m = D.marcas.find((x) => x.slug === detalle), i = $('input', f), v = i.value; i.value = ''; if (await api('completar', { marca: m.slug, linea: m.pendientes[d.llena].linea, valor: v })) avisar('Guardado en la ficha.'); else i.value = v; }
+  else if (f.id === 'f-alta') {
+    if (!f.nombre.value.trim()) { paso = 0; verPaso(); f.nombre.focus(); return avisar('Escribe el nombre de la marca.'); }
+    const mal = COLORES.find(([k]) => f[k].value && !/^#[0-9a-f]{6}$/i.test(f[k].value));
+    if (paso === 1 && mal) { f[mal[0]].focus(); return avisar('Escribe el color así: #1E6E5E'); }
+    if (paso < 3) { paso++; verPaso(); return; }
+    $('#m-sig').disabled = true;
+    const r = await api('marca', Object.fromEntries([...new FormData(f)].filter(([, v]) => typeof v === 'string')));
+    $('#m-sig').disabled = false;
+    if (!r) return;
+    let extra = '';
+    if (logoNuevo) try { await subirUno(logoNuevo, r.slug, 'logos', 'logo-principal.' + logoNuevo.name.split('.').pop()); } catch (x) { extra = ' El logo no se subió: ' + x.message; }
+    $('#alta').close(); location.hash = '#marcas/' + r.slug; firma = ''; await cargar(); avisar('Marca creada.' + extra);
+  }
+});
+$('#alta').addEventListener('click', (e) => { if (e.target.id === 'm-atras') { paso--; verPaso(); } const s = e.target.closest('[data-sug]'); if (s) { const l = COLORES.map(([k]) => $('#m-' + k)), i = l.find((x) => !x.value) || l[0]; i.value = s.dataset.sug; i.dispatchEvent(new Event('input', { bubbles: true })); } });
+$('#alta').addEventListener('input', (e) => {
+  const t = e.target;
+  if (t.dataset.de) $('#m-' + t.dataset.de).value = t.value.toUpperCase();
+  else if (/^c\d$/.test(t.name) && /^#[0-9a-f]{6}$/i.test(t.value)) $(`#alta [data-de=${t.name}]`).value = t.value;
+});
+document.addEventListener('change', async (e) => {
+  if (e.target.name === 'versiones') {
+    const caja = e.target.closest('.versiones');
+    if (!marcadas(caja).length) { e.target.checked = true; return avisar('Deja al menos una versión.'); }
+    if (e.target.dataset.versionde) await api('cambiar', { id: e.target.dataset.versionde, versiones: marcadas(caja) });
+    return;
+  }
+  if (e.target.id === 'm-logo') {
+    logoNuevo = e.target.files[0] || null; if (!logoNuevo) return;
+    $('#z-logo b').textContent = logoNuevo.name;
+    const l = await coloresDe(logoNuevo);
+    $('#m-sug').innerHTML = l.length ? `<p class="chico sua" style="margin-bottom:8px">Colores de tu logo. Pulsa uno para ponerlo en el siguiente espacio vacío.</p><div class="colores">${l.map((c) => `<button type="button" class="color" data-sug="${c}"><i style="background:${c}"></i>${c}</button>`).join('')}</div>` : '';
+    return;
+  }
+  const z = e.target.type === 'file' && e.target.closest('.zona'); if (z) return recibir(z, [...e.target.files]);
+  const id = e.target.dataset.estado; if (id && await api('cambiar', { id, estado: e.target.value })) avisar('Estado actualizado.'); });
+document.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.target.closest('.marco')?.classList.add('falla'); }, true);
+// El evento llega tarde: si ya se abrió otro cuadro, no borrarlo.
+$('#dlg').addEventListener('close', () => { if ($('#dlg').open) return; if (revisando) soltarRevision(); $('#dlg').innerHTML = ''; abierta = null; });
+$('#buscar').addEventListener('input', () => { limite = PAGINA; if (vista === 'guia') { detalle = ''; pintarGuia(); } else if (vista === 'virales') pintarVirales(); else if (vista === 'skills') pintarSkills(); else pintarLista(); });
+document.addEventListener('input', (e) => {
+  if (e.target.id !== 'oc-busca') return;
+  const q = e.target.value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[-_]/g, ' ').trim();
+  let hay = false;
+  for (const g of document.querySelectorAll('.oc-g')) { let v = false; for (const b of g.querySelectorAll('.mod')) { b.hidden = !b.dataset.busca.includes(q); v ||= !b.hidden; } g.hidden = !v; hay ||= v; }
+  $('#oc-nada').hidden = hay;
+});
+$('#mas').addEventListener('click', () => { limite += PAGINA; pintarLista(); });
+$('#motor').addEventListener('change', (e) => { motor = e.target.value; localStorage.setItem('panel-motor', motor); e.target.blur(); pintarMotor(); if (motor === 'equipo') verEquipo(); else if (!elegido().listo) instalar(); });
+$('#filtro').addEventListener('change', (e) => { filtro = e.target.value; localStorage.setItem('panel-marca', filtro); limite = PAGINA; if (filtro) $('#v-marca').value = filtro; pintar(); });
+function ruta() {
+  const [v, x = ''] = location.hash.slice(1).split('/'), igual = v === vista && v === 'guia' && $('#v-guia').childElementCount;
+  vista = Object.hasOwn(TITULOS, v) ? v : 'inicio'; detalle = x;
+  if (igual) return document.getElementById('g-' + x)?.scrollIntoView({ behavior: 'smooth' });
+  limite = PAGINA; $('#buscar').value = ''; pintar(true); scrollTo(0, 0);
+}
+addEventListener('hashchange', ruta);
+
+async function cargar() {
+  try {
+    const r = await fetch('/api/estado'); if (!r.ok) throw 0;
+    const t = await r.text(); $('#caido').hidden = true;
+    if (t === firma && !sucio) return;
+    const antes = D; D = JSON.parse(t); firma = t;
+    if (JSON.stringify(antes?.marcas.map((m) => m.slug)) !== JSON.stringify(D.marcas.map((m) => m.slug))) {
+      if (!D.marcas.some((m) => m.slug === filtro)) filtro = '';
+      const ops = D.marcas.map((m) => `<option value="${esc(m.slug)}"${punto(m)}>${esc(m.nombre)}</option>`).join('');
+      const previa = $('#f-marca').value;
+      $('#filtro').innerHTML = '<option value="">Todas las marcas</option>' + ops; $('#filtro').value = filtro;
+      $('#f-marca').innerHTML = '<option value="">Elige la marca</option>' + ops; $('#f-marca').value = previa;
+      const pv = antes ? $('#v-marca').value : filtro;
+      $('#v-marca').innerHTML = '<option value="">Elige la marca</option>' + ops; $('#v-marca').value = pv;
+    }
+    // No redibujar mientras el usuario escribe o sube algo en la vista.
+    sucio = subiendo > 0 || !!document.activeElement?.matches('[data-fijo]') && !!document.activeElement.value;
+    if (sucio) return;
+    pintar();
+    const v = $('#dlg video'), viendo = v && !v.paused && !v.ended;
+    if (abierta && !viendo && !$('#nota')?.value && !$('#dlg').contains(document.activeElement?.closest('textarea,select'))) verPeticion(abierta);
+    if (copysAbierto && !$('#dlg [name=indicaciones]')?.value && !$('#dlg').contains(document.activeElement?.closest('textarea,input'))) verCopys(copysAbierto.clave, copysAbierto.red, $('#dlg .antes')?.open);
+  } catch { $('#caido').hidden = false; }
+}
+$('#f-voz').innerHTML = `<option value="">Que lo proponga el guion</option><optgroup label="Automática"><option value="ia">HeyGen</option><option value="google">Google AI Studio, con tu Chrome</option></optgroup><optgroup label="Tú la generas y la subes">${['voicebox', 'voicestudio', 'fish'].map((k) => `<option value="${k}">${VOCES[k][0]}</option>`).join('')}</optgroup><optgroup label="Otras"><option value="propia">La grabo yo</option><option value="no">Sin voz</option></optgroup>`;
+$('#f-voz').addEventListener('change', notaVoz);
+$('#f-tipos').innerHTML = TIPOS_FORM.map((k) => [k, TIPOS[k]]).map(([k, n], i) => `<label><input type="radio" name="tipo" value="${k}" ${i ? '' : 'checked'}>${n}</label>`).join('');
+$('#f-formatos').innerHTML = FORMATOS.map((f, i) => {
+  const [prop, uso] = INFO_FORMATOS[f] || [f.replace('x', ':'), ''];
+  return `<label class="fmt-op fmt-${f}"><input type="radio" name="formato" value="${f}" ${i ? '' : 'checked'}><span class="fmt-marco" aria-hidden="true"></span><b class="fmt-num">${prop}</b><small class="fmt-uso">${uso}</small></label>`;
+}).join('');
+$('#atajos').innerHTML = [['crear', 'mas'], ['editar', 'editar'], ['shorts', 'shorts'], ['imagen', 'material']].map(([t, i]) => `<button class="btn" data-pedir="" data-tipo="${t}">${icono(i)}${TIPOS[t]}</button>`).join('') + `<button class="btn" data-tendencias>${icono('virales')}Buscar tendencias</button>`;
+cargar().then(() => { ruta(); medirGasto(); });
+setInterval(() => { if (!document.hidden) { cargar(); medirGasto(); } }, 8000);
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => D && pintarTema());
+document.addEventListener('visibilitychange', () => { if (!document.hidden) cargar(); });
+}

@@ -1,0 +1,17 @@
+{
+  "name": "estudio-video-ia",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Estudio de video local para varias marcas, con la IA que ya tengas",
+  "license": "GPL-3.0-only",
+  "scripts": {
+    "panel": "node panel/servidor.js --abrir",
+    "prueba": "node pruebas/panel.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "hyperframes": "0.8.137"
+  }
+}

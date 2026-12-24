@@ -1,0 +1,25 @@
+# Tu trabajo: nunca se sube
+/marcas/*
+!/marcas/_plantilla-marca/
+/entrada/
+/salida/
+/borradores/
+/proyectos/
+/peticiones/
+/virales/
+/material-externo/
+/skills-apagadas/
+/panel/cache/
+/panel/registros/
+# Lo que descarga el instalador
+/node_modules/
+/.venv/
+/.claude/skills/
+/skills-lock.json
+/.claude/settings.local.json
+/.agents/skills/*
+!/.agents/skills/animacion-3d-cine/
+__pycache__/
+.env*
+.DS_Store
+Thumbs.db

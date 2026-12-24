@@ -1,0 +1,1013 @@
+// Panel local del estudio. Sin dependencias: node panel/servidor.js [--abrir]
+// El panel escribe en peticiones/, virales/, material-externo/ y panel/{cache,registros}/; en marcas/ solo al dar
+// de alta una marca, completar su ficha o subirle archivos (nunca sobrescribe). Las skills se manejan en skills.js. entrada/ solo se lee. "Empezar ya" arranca
+// Claude Code, Codex, Antigravity u OpenCode sobre el proyecto (ver MOTORES). Lo propio de cada sistema está en sistema.js.
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { spawn } = require('child_process');
+const sistema = require('./sistema');
+const { enPath, deNpm } = sistema;
+
+const RAIZ = path.resolve(__dirname, '..');
+const PUERTO = Number(process.env.PORT) || 4400;
+const PETICIONES = path.join(RAIZ, 'peticiones');
+const ARCHIVADAS = path.join(PETICIONES, 'archivadas');
+const CACHE = path.join(__dirname, 'cache');
+const REGISTROS = path.join(__dirname, 'registros');
+const VIRALES = path.join(RAIZ, 'virales');
+const EXTERNO = path.join(RAIZ, 'material-externo'); // lo que el usuario genera fuera (Google Flow, etc.)
+const VISIBLES = ['marcas', 'entrada', 'salida', 'borradores', 'proyectos', 'material-externo'];
+const ESTADOS = ['nueva', 'en-proceso', 'por-aprobar', 'falta-material', 'lista'];
+const TIPOS = ['crear', 'editar', 'shorts', 'imagen', 'virales'];
+const FORMATOS = ['9x16', '16x9', '1x1', '4x5'];
+const MIME = {
+  '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm', '.m4v': 'video/mp4',
+  '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.ogg': 'audio/ogg',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml',
+};
+fs.mkdirSync(ARCHIVADAS, { recursive: true });
+fs.mkdirSync(CACHE, { recursive: true });
+fs.mkdirSync(REGISTROS, { recursive: true });
+fs.mkdirSync(EXTERNO, { recursive: true });
+
+// ---------- utilidades ----------
+const listar = (dir) => { try { return fs.readdirSync(dir, { withFileTypes: true }); } catch { return []; } };
+const leer = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
+const info = (f) => { try { return fs.statSync(f); } catch { return null; } };
+const rel = (f) => path.relative(RAIZ, f).split(path.sep).join('/');
+const clase = (n) => (MIME[path.extname(n).toLowerCase()] || '').split('/')[0] || null;
+
+function medios(dir, prof = 0) {
+  const out = [];
+  for (const e of listar(dir)) {
+    if (e.name.startsWith('.')) continue;
+    const f = path.join(dir, e.name);
+    if (e.isDirectory()) { if (prof > 0) out.push(...medios(f, prof - 1)); continue; }
+    const tipo = clase(e.name);
+    const st = tipo && info(f);
+    if (st) out.push({ ruta: rel(f), nombre: e.name, tipo, peso: st.size, fecha: st.mtimeMs });
+  }
+  return out;
+}
+
+// Resuelve una ruta pedida por el navegador; null si se sale de las carpetas visibles.
+function rutaSegura(r) {
+  if (typeof r !== 'string' || !r || r.includes('\0')) return null;
+  try {
+    const real = fs.realpathSync(path.resolve(RAIZ, r));
+    const partes = path.relative(fs.realpathSync(RAIZ), real).split(path.sep);
+    return VISIBLES.includes(partes[0]) ? real : null;
+  } catch { return null; }
+}
+
+// ---------- lectura del estudio ----------
+function seccion(md, patron) {
+  const partes = md.split(/^## /m).slice(1);
+  return partes.find((p) => patron.test(p.split('\n')[0])) || '';
+}
+
+const filasTabla = (txt) => txt.split('\n').filter((l) => /^\s*\|/.test(l))
+  .map((l) => l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim()));
+
+// Papel de cada color según la ficha: manda el nombre del rol y, si no lo hay, lo que diga la columna de uso.
+function leerTema(md) {
+  const filas = filasTabla(seccion(md, /colores|paleta/i)).map((c) => ({ rol: c[0], todo: c.join(' '), hex: (c.join(' ').match(/#[0-9a-f]{6}\b/i) || [])[0] })).filter((f) => f.hex);
+  const busca = (rol, uso) => (filas.find((f) => rol.test(f.rol)) || (uso && filas.find((f) => uso.test(f.todo))) || {}).hex || '';
+  return { principal: busca(/^principal/i, /principal/i), segundo: busca(/^acento/i) || busca(/^secundario/i), fondo: busca(/^fondo/i, /fondo base/i), texto: busca(/^texto/i) };
+}
+
+const HUECO = /#?\[[@#]?PENDIENTE\]/;
+function leerMarca(slug) {
+  const dir = path.join(RAIZ, 'marcas', slug);
+  const md = leer(path.join(dir, 'marca.md'));
+  const nombre = (md.match(/\*\*Nombre(?: comercial)?:\*\*\s*([^\n(]+)/) || [])[1];
+  const colores = [...new Set((seccion(md, /colores|paleta/i).match(/#[0-9a-f]{6}\b/gi) || []).map((c) => c.toUpperCase()))].slice(0, 12);
+  const sinCitas = md.split('\n').filter((l) => !l.startsWith('>'));
+  const pendientes = sinCitas.filter((l) => HUECO.test(l)).map((linea) => ({ linea: linea.replace(/\r$/, ''), texto: linea.replace(/[*_|]/g, ' ').replace(/^\s*-\s/, '').replace(/#?\[[@#]?PENDIENTE\]/g, '…').replace(/\s+/g, ' ').trim() }));
+  const plantillas = filasTabla(seccion(md, /plantillas aprobadas/i)).filter((c) => /^`/.test(c[0]))
+    .map((c) => ({ nombre: c[0].replace(/`/g, ''), formato: c[1] || '', descripcion: (c[2] || '').replace(/[`*]/g, ''), fecha: c[3] || '' }));
+  const logos = medios(path.join(dir, 'logos'), 1).filter((m) => m.tipo === 'image');
+  const musica = medios(path.join(dir, 'musica'), 1).filter((m) => m.tipo === 'audio');
+  const faltan = [];
+  if (!md) faltan.push('Ficha marca.md');
+  if (!logos.length) faltan.push('Logo');
+  if (!musica.length) faltan.push('Música');
+  return {
+    slug, nombre: (nombre || slug).replace(/[*`]/g, '').trim().replace(/\.$/, ''), colores, tema: leerTema(md), pendientes, faltan, plantillas, logos, musica,
+    referencias: medios(path.join(dir, 'referencias'), 1),
+  };
+}
+
+function leerRegistro(slug) {
+  return filasTabla(leer(path.join(RAIZ, 'salida', slug, 'registro.md')))
+    .filter((c) => /^\d{4}-/.test(c[0]))
+    .map((c) => ({ archivo: c[1] || '', duracion: c[3] || '', descripcion: c.slice(4).join(' | ').replace(/[`*]/g, '') }));
+}
+
+const REDES = { instagram: 5, tiktok: 5, facebook: 3, youtube: 3 }; // red -> máximo de hashtags
+const redesDe = (l) => Object.keys(REDES).filter((r) => Array.isArray(l) && l.includes(r));
+// Los copys viven junto a los videos: salida/[marca]/copys/[entrega].json
+const rutaCopys = (clave) => { const [m, ...r] = clave.split('/'); return path.join(RAIZ, 'salida', m, 'copys', r.join('/') + '.json'); };
+const leerCopys = (clave) => { try { const c = JSON.parse(leer(rutaCopys(clave))); return c.redes ? c : null; } catch { return null; } };
+
+const VARIANTE = /-(4k|sin-musica|musica-baja|solo-efectos|sin-audio|ligero)$/;
+function leerEntregas(slug, registro) {
+  const grupos = new Map();
+  for (const m of medios(path.join(RAIZ, 'salida', slug), 2)) {
+    const base = m.nombre.replace(/\.[^.]+$/, '');
+    const p = base.match(/^[^_]+_([^_]+)_([^_]+)_(\d{4}-\d{2}-\d{2})(-[a-z0-9-]+)?_(\d+x\d+)(?:_v(\d+))?$/);
+    let tema = p ? p[2] : base;
+    const variantes = [];
+    for (let q; (q = tema.match(VARIANTE)); tema = tema.replace(VARIANTE, '')) variantes.unshift(q[1]);
+    if (p && p[4]) variantes.push(p[4].slice(1));
+    const fila = registro.find((r) => r.archivo.includes(m.nombre)) || registro.find((r) => r.archivo.includes(base + '.'));
+    const v = {
+      ...m, variante: variantes.join(' ').replace(/-/g, ' '), version: p && p[6] ? Number(p[6]) : 1,
+      duracion: fila ? fila.duracion : '', descripcion: fila ? fila.descripcion : '',
+    };
+    const clave = p ? [p[1], tema, p[3], p[5]].join('_') : base;
+    if (!grupos.has(clave)) grupos.set(clave, { clave: slug + '/' + clave, marca: slug, tipo: p ? p[1] : m.tipo, tema, fecha: p ? p[3] : new Date(m.fecha).toISOString().slice(0, 10), formato: p ? p[5] : '', versiones: [] });
+    grupos.get(clave).versiones.push(v);
+  }
+  // Primero la versión más nueva y completa: sin variante y con el número más alto.
+  for (const g of grupos.values()) { const c = leerCopys(g.clave); if (c) g.copys = c; }
+  for (const g of grupos.values()) g.versiones.sort((a, b) => (a.variante ? 1 : 0) - (b.variante ? 1 : 0) || b.version - a.version || b.peso - a.peso);
+  return [...grupos.values()];
+}
+
+function leerProyectos(slugs) {
+  return listar(path.join(RAIZ, 'proyectos')).filter((e) => e.isDirectory()).map((e) => {
+    const dir = path.join(RAIZ, 'proyectos', e.name);
+    // El slug más largo que coincida, por si una marca empieza igual que otra.
+    const marca = slugs.filter((s) => e.name.startsWith(s + '-')).sort((a, b) => b.length - a.length)[0] || null;
+    const borr = path.join(RAIZ, 'borradores', e.name);
+    const previews = medios(borr, 0).filter((m) => m.tipo === 'video').sort((a, b) => b.fecha - a.fecha);
+    const hojas = medios(path.join(borr, 'snaps'), 0).filter((m) => m.nombre.startsWith('contact-sheet'));
+    const indice = info(path.join(dir, 'index.html')) || info(dir);
+    return {
+      id: e.name, marca, nombre: marca ? e.name.slice(marca.length + 1) : e.name, ruta: rel(dir),
+      fecha: Math.max(indice ? indice.mtimeMs : 0, previews[0] ? previews[0].fecha : 0), previews, hojas,
+    };
+  }).sort((a, b) => b.fecha - a.fecha);
+}
+
+const marcaDe = (nombre, slugs) => slugs.filter((s) => nombre.startsWith(s + '-')).sort((a, b) => b.length - a.length)[0] || null;
+const BORRADORES = path.join(RAIZ, 'borradores');
+// Resumen por carpeta; el contenido completo se pide aparte porque son miles de archivos.
+function leerBorradores(slugs) {
+  const resumen = (id, nombre, marca, l) => {
+    const videos = l.filter((m) => m.tipo === 'video').sort((a, b) => b.fecha - a.fecha);
+    const imagenes = l.filter((m) => m.tipo === 'image');
+    return {
+      id, nombre, marca, videos: videos.length, imagenes: imagenes.length, audios: l.length - videos.length - imagenes.length,
+      portada: (videos[0] || imagenes.find((m) => !m.nombre.startsWith('contact-sheet')) || imagenes[0] || {}).ruta || null,
+      fecha: l.reduce((f, m) => Math.max(f, m.fecha), 0),
+    };
+  };
+  const out = listar(BORRADORES).filter((e) => e.isDirectory() && !e.name.startsWith('.')).map((e) => {
+    const marca = marcaDe(e.name, slugs);
+    return resumen(e.name, marca ? e.name.slice(marca.length + 1) : e.name, marca, medios(path.join(BORRADORES, e.name), 4));
+  });
+  out.push(resumen('.', 'Archivos sueltos', null, medios(BORRADORES, 0)));
+  return out.filter((b) => b.portada || b.audios).sort((a, b) => b.fecha - a.fecha);
+}
+function verBorrador(id) {
+  const suelto = id === '.';
+  if (!suelto && !listar(BORRADORES).some((e) => e.isDirectory() && e.name === id)) throw fallo(404, 'Ese borrador ya no existe.');
+  const dir = suelto ? BORRADORES : path.join(BORRADORES, id);
+  const grupos = {};
+  for (const m of medios(dir, suelto ? 0 : 4)) (grupos[path.relative(dir, path.dirname(path.join(RAIZ, m.ruta))).split(path.sep).join('/')] ||= []).push(m);
+  const orden = { video: 0, image: 1, audio: 2 };
+  return Object.entries(grupos).map(([carpeta, l]) => ({ carpeta, archivos: l.sort((a, b) => orden[a.tipo] - orden[b.tipo] || (a.tipo === 'video' ? b.fecha - a.fecha : a.nombre.localeCompare(b.nombre, 'es', { numeric: true }))) }))
+    .sort((a, b) => a.carpeta.localeCompare(b.carpeta, 'es', { numeric: true }));
+}
+
+function leerVirales(slugs) {
+  const out = [];
+  for (const marca of slugs) for (const e of listar(path.join(VIRALES, marca))) {
+    if (!e.isFile() || !e.name.endsWith('.json')) continue;
+    try {
+      const v = JSON.parse(leer(path.join(VIRALES, marca, e.name)));
+      out.push({ ...v, id: e.name.slice(0, -5), marca, url: enlace(v.url) });
+    } catch { /* un archivo dañado no debe tumbar la lista */ }
+  }
+  return out.sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+}
+
+function leerPeticiones() {
+  const out = [];
+  for (const e of listar(PETICIONES)) {
+    if (!e.isFile() || !e.name.endsWith('.json')) continue;
+    const id = e.name.slice(0, -5);
+    try {
+      const p = JSON.parse(leer(path.join(PETICIONES, e.name)));
+      out.push({ ...p, id, estado: ESTADOS.includes(p.estado) ? p.estado : 'nueva', notas: Array.isArray(p.notas) ? p.notas : [], archivos: Array.isArray(p.archivos) ? p.archivos : [], externos: Array.isArray(p.externos) ? p.externos : [] });
+    } catch { out.push({ id, estado: 'nueva', idea: 'No se pudo leer ' + e.name + ': el JSON está dañado.', notas: [], archivos: [], externos: [], rota: true }); }
+  }
+  return out.sort((a, b) => String(b.creada).localeCompare(String(a.creada)));
+}
+
+// Videos e imágenes que se mencionan en las notas de los agentes, del más nuevo al más viejo: es lo que hay que revisar.
+const RUTA_MEDIO = /(?:borradores|salida|proyectos)[\\/][^\s"'`<>|*?]+?\.(?:mp4|webm|mov|m4v|png|jpe?g|webp)(?![\w])/gi;
+function mediosDe(p) {
+  const vistos = new Map();
+  const textos = [p.resultado, ...p.notas.filter((n) => n.de !== 'usuario').map((n) => n.texto).reverse()];
+  for (const t of textos) for (const m of String(t || '').matchAll(RUTA_MEDIO)) {
+    const ruta = m[0].replace(/\\/g, '/');
+    if (vistos.has(ruta) || (ruta.startsWith('salida/') && ruta.split('/')[1] !== p.marca)) continue;
+    const f = rutaSegura(ruta), st = f && info(f);
+    if (st?.isFile()) vistos.set(ruta, { ruta, nombre: path.basename(ruta), tipo: clase(ruta), fecha: st.mtimeMs });
+  }
+  const l = [...vistos.values()];
+  return [...l.filter((m) => m.tipo === 'video'), ...l.filter((m) => m.tipo !== 'video')].slice(0, 12);
+}
+
+const slugsMarcas = () => listar(path.join(RAIZ, 'marcas')).filter((e) => e.isDirectory() && !e.name.startsWith('_')).map((e) => e.name);
+
+function estado() {
+  const slugs = slugsMarcas();
+  const material = [];
+  for (const e of listar(path.join(RAIZ, 'entrada'))) {
+    const dir = path.join(RAIZ, 'entrada');
+    if (e.isDirectory()) material.push(...medios(path.join(dir, e.name), 3).map((m) => ({ ...m, marca: slugs.includes(e.name) ? e.name : null })));
+  }
+  material.push(...medios(path.join(RAIZ, 'entrada'), 0).map((m) => ({ ...m, marca: null })));
+  for (const s of slugs) material.push(...medios(path.join(EXTERNO, s), 1).map((m) => ({ ...m, marca: s, externo: true })));
+  return {
+    marcas: slugs.map(leerMarca),
+    entregas: slugs.flatMap((s) => leerEntregas(s, leerRegistro(s))).sort((a, b) => b.fecha.localeCompare(a.fecha) || b.versiones[0].fecha - a.versiones[0].fecha),
+    proyectos: leerProyectos(slugs),
+    borradores: leerBorradores(slugs),
+    virales: leerVirales(slugs),
+    material: material.sort((a, b) => b.fecha - a.fecha),
+    peticiones: leerPeticiones().map((p) => ({ ...p, medios: mediosDe(p) })),
+    skills: skills.listar(),
+    agente: { sistema: sistema.NOMBRE, chrome: hayChrome(), motores: verMotores(), actual: actual && { id: actual.id, motor: actual.motor, fase: actual.fase, clip: actual.clip, copys: actual.copys, modelo: actual.modelo, actividad: actual.actividad }, cola: cola.map(({ id, motor, clip }) => ({ id, motor, clip })), fallosCopys: Object.fromEntries(fallosCopys) },
+  };
+}
+
+// ---------- peticiones ----------
+const ahora = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+const texto = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+const enlace = (u) => { try { const x = new URL(String(u).trim()); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch { return ''; } };
+const fallo = (codigo, msg) => Object.assign(new Error(msg), { codigo });
+
+const VOCES = ['ia', 'google', 'voicebox', 'voicestudio', 'fish', 'propia', 'no'];
+const VERSIONES = ['normal', '4k', 'sin-musica', 'ligero'];
+const versionesDe = (l) => { const v = VERSIONES.filter((x) => Array.isArray(l) && l.includes(x)); return v.length ? v : ['normal']; };
+function camposPeticion(d) {
+  if (!slugsMarcas().includes(d.marca)) throw fallo(400, 'Elige la marca.');
+  const idea = texto(d.idea, 5000);
+  if (!idea) throw fallo(400, 'Escribe qué quieres.');
+  const archivos = (Array.isArray(d.archivos) ? d.archivos : []).slice(0, 50).filter((a) => rutaSegura(a));
+  if (archivos.some((a) => /^(entrada|salida|marcas|material-externo)\//.test(a) && a.split('/')[1] !== d.marca)) throw fallo(400, 'Hay archivos de otra marca.');
+  return {
+    marca: d.marca, tipo: TIPOS.includes(d.tipo) ? d.tipo : 'crear', formato: FORMATOS.includes(d.formato) ? d.formato : '9x16',
+    duracion: texto(d.duracion, 60), entrega: /^\d{4}-\d{2}-\d{2}$/.test(d.entrega || '') ? d.entrega : '', voz: VOCES.includes(d.voz) ? d.voz : '', idea, archivos,
+    ...(['imagen', 'virales'].includes(d.tipo) ? {} : { versiones: versionesDe(d.versiones) }),
+    ...(d.tipo === 'virales' ? {} : { copys: redesDe(d.copys) }),
+  };
+}
+
+function guardar(id, p) {
+  const f = path.join(PETICIONES, id + '.json');
+  fs.writeFileSync(f + '.tmp', JSON.stringify(p, null, 2) + '\n');
+  fs.renameSync(f + '.tmp', f);
+}
+
+const nuevoId = () => ahora().replace(/[-:]/g, '').replace('T', '-') + '-' + crypto.randomBytes(2).toString('hex');
+function marcaValida(m) { if (!slugsMarcas().includes(m)) throw fallo(400, 'Elige la marca.'); return m; }
+
+// ---------- alta y ficha de marcas ----------
+const aSlug = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+const linea = (v, max = 400) => texto(v, max).replace(/\s+/g, ' ').replace(/\|/g, '/');
+const HEX = /^#[0-9a-f]{6}$/i;
+const skills = require('./skills')({ raiz: RAIZ, revision: path.join(CACHE, 'skills'), fallo, texto, aSlug, ahora });
+
+function crearMarca(d) {
+  const nombre = linea(d.nombre, 80);
+  const slug = aSlug(texto(d.slug, 60) || nombre);
+  if (!nombre || !slug) throw fallo(400, 'Escribe el nombre de la marca.');
+  const dir = path.join(RAIZ, 'marcas', slug);
+  if (fs.existsSync(dir)) throw fallo(409, 'Ya existe una marca con la carpeta “' + slug + '”.');
+  let md = leer(path.join(RAIZ, 'marcas', '_plantilla-marca', 'marca.md'));
+  if (!md) throw fallo(500, 'No encuentro la plantilla de marca.');
+  md = md.replace(/\r\n/g, '\n');
+  // Lo que el usuario no llenó se queda como [PENDIENTE]: nunca se inventa.
+  const poner = (inicio, valor) => { if (valor) md = md.split('\n').map((l) => (l.startsWith(inicio) ? inicio + ' ' + valor : l)).join('\n'); };
+  md = md.replace('[NOMBRE DE LA EMPRESA]', () => nombre).replace('[AAAA-MM-DD]', ahora().slice(0, 10));
+  poner('**Identificador corto (slug):**', '`' + slug + '`');
+  poner('- **Nombre comercial:**', nombre);
+  poner('- **A qué se dedica (1–3 frases):**', linea(d.dedica));
+  poner('- **Sitio web:**', linea(d.web, 200));
+  poner('- **Eslogan / frase de marca:**', linea(d.eslogan, 200));
+  poner('- **Quién es (edad, perfil, intereses):**', linea(d.publico));
+  poner('- **Dónde está (país/ciudad, idioma, variante del español):**', linea(d.lugar, 200));
+  poner('- **Qué problema le resolvemos:**', linea(d.problema));
+  poner('- **Tono:**', linea(d.tono, 200));
+  poner('- **Tratamiento:**', linea(d.trato, 40));
+  poner('- **CTA habitual:**', linea(d.cta, 200));
+  for (const r of ['Instagram', 'TikTok', 'YouTube', 'Facebook']) poner('  - ' + r + ':', linea(d[r.toLowerCase()], 100));
+  poner('  - WhatsApp / web:', linea(d.whatsapp, 100));
+  for (const [rol, k] of [['Principal', 'c1'], ['Secundario', 'c2'], ['Acento', 'c3'], ['Fondo', 'c4'], ['Texto sobre fondo', 'c5']]) {
+    if (HEX.test(d[k] || '')) md = md.replace('| ' + rol + ' | #[PENDIENTE] |', '| ' + rol + ' | ' + d[k].toUpperCase() + ' |');
+  }
+  const nunca = texto(d.nunca, 2000).split('\n').map((l) => l.trim()).filter(Boolean);
+  if (nunca.length) md = md.replace(/(## 12\. NUNCA[^\n]*\n\n)[\s\S]*?(\n---)/, (_, a, b) => a + nunca.map((l) => '- ' + l).join('\n') + '\n' + b);
+  sistema.copiarDir(path.join(RAIZ, 'marcas', '_plantilla-marca'), dir, { errorOnExist: true, force: false });
+  fs.writeFileSync(path.join(dir, 'marca.md'), md);
+  for (const c of ['logos', 'fuentes', 'musica', 'recursos', 'referencias', 'plantillas']) fs.mkdirSync(path.join(dir, c), { recursive: true });
+  fs.mkdirSync(path.join(RAIZ, 'entrada', slug), { recursive: true });
+  fs.mkdirSync(path.join(RAIZ, 'salida', slug), { recursive: true });
+  const reg = path.join(RAIZ, 'salida', slug, 'registro.md');
+  if (!fs.existsSync(reg)) fs.writeFileSync(reg, `# Registro de producción — ${nombre}\n\n| Fecha | Archivo | Formato | Duración | Descripción |\n|---|---|---|---|---|\n`);
+  return { slug };
+}
+
+function completarFicha(d) {
+  const f = path.join(RAIZ, 'marcas', marcaValida(d.marca), 'marca.md');
+  const valor = linea(d.valor);
+  if (!valor) throw fallo(400, 'Escribe el dato.');
+  const md = leer(f), eol = md.includes('\r\n') ? '\r\n' : '\n', ls = md.split(/\r?\n/);
+  const i = ls.findIndex((l) => l === d.linea && HUECO.test(l));
+  if (i < 0) throw fallo(409, 'Ese dato ya cambió. Vuelve a intentarlo.');
+  if (/#\[PENDIENTE\]/.test(ls[i]) && !HEX.test(valor)) throw fallo(400, 'Escribe el color así: #1E6E5E');
+  ls[i] = ls[i].replace(HUECO, () => valor);
+  const j = ls.findIndex((l) => l.startsWith('**Última actualización:**'));
+  if (j >= 0) ls[j] = '**Última actualización:** ' + ahora().slice(0, 10);
+  fs.writeFileSync(f, ls.join(eol));
+  return {};
+}
+
+// ---------- subir archivos: siempre con nombre nuevo, nunca encima de otro ----------
+const MEDIOS = Object.keys(MIME);
+const DESTINOS = {
+  externo: { dir: (m) => path.join(EXTERNO, m), ext: MEDIOS },
+  logos: { dir: (m) => path.join(RAIZ, 'marcas', m, 'logos'), ext: ['.png', '.svg', '.jpg', '.jpeg', '.webp'] },
+  fuentes: { dir: (m) => path.join(RAIZ, 'marcas', m, 'fuentes'), ext: ['.ttf', '.otf', '.woff', '.woff2'] },
+  musica: { dir: (m) => path.join(RAIZ, 'marcas', m, 'musica'), ext: ['.mp3', '.wav', '.m4a', '.ogg'] },
+  recursos: { dir: (m) => path.join(RAIZ, 'marcas', m, 'recursos'), ext: MEDIOS },
+  referencias: { dir: (m) => path.join(RAIZ, 'marcas', m, 'referencias'), ext: MEDIOS },
+};
+const MAX_SUBIDA = 4 * 1024 ** 3;
+function subir(req, q) {
+  const marca = marcaValida(q.get('marca'));
+  if (!Object.hasOwn(DESTINOS, q.get('destino'))) throw fallo(400, 'Destino no válido.');
+  const dest = DESTINOS[q.get('destino')];
+  const original = path.basename(String(q.get('nombre') || '').replace(/\\/g, '/'));
+  const ext = path.extname(original).toLowerCase();
+  if (!dest.ext.includes(ext)) throw fallo(415, 'Aquí no se puede subir ' + (ext || 'ese archivo') + '. Usa: ' + dest.ext.join(', '));
+  const base = original.slice(0, -ext.length).normalize('NFC').replace(/[^\p{L}\p{N} ._()-]/gu, '-').replace(/^[. ]+|[. ]+$/g, '').slice(0, 100) || 'archivo';
+  const seguro = /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(base) ? base + '-1' : base;
+  const dir = dest.dir(marca);
+  fs.mkdirSync(dir, { recursive: true });
+  const tmp = path.join(dir, '.subiendo-' + crypto.randomBytes(4).toString('hex'));
+  return new Promise((ok, mal) => {
+    const s = fs.createWriteStream(tmp, { flags: 'wx' });
+    let n = 0, fin = false;
+    const cancelar = (e) => { if (fin) return; fin = true; s.destroy(); fs.rm(tmp, { force: true }, () => mal(e)); };
+    req.on('data', (c) => { n += c.length; if (n > MAX_SUBIDA) { cancelar(fallo(413, 'El archivo pasa de 4 GB.')); req.destroy(); } });
+    req.on('aborted', () => cancelar(fallo(400, 'La subida se cortó.')));
+    s.on('error', cancelar);
+    s.on('close', () => {
+      if (fin) return;
+      fin = true;
+      if (!n) { fs.rmSync(tmp, { force: true }); return mal(fallo(400, 'El archivo está vacío.')); }
+      let destino = path.join(dir, seguro + ext);
+      for (let i = 2; fs.existsSync(destino); i++) destino = path.join(dir, `${seguro}-${i}${ext}`);
+      try { fs.renameSync(tmp, destino); ok({ ruta: rel(destino) }); } catch (e) { mal(e); }
+    });
+    req.pipe(s);
+  });
+}
+
+function archivoPeticion(id) {
+  const f = /^[a-z0-9-]+$/i.test(id || '') && path.join(PETICIONES, id + '.json');
+  if (!f || !fs.existsSync(f)) throw fallo(404, 'Esa petición ya no existe.');
+  return f;
+}
+
+// ---------- agentes: una petición a la vez, las demás esperan en cola ----------
+// Cada motor sabe encontrarse, armar sus argumentos y traducir su salida JSON.
+// Todos corren con revisión automática de permisos (nunca sin controles) y con entrada/ bloqueada:
+// Claude por .claude/settings.json; Antigravity y Codex por los ajustes que se pasan aquí.
+let actual = null;
+let cola = [];
+const una = (t) => String(t || '').trim().replace(/\s+/g, ' ').slice(0, 180);
+const HACIENDO = { Read: 'Leyendo', Edit: 'Editando', Write: 'Escribiendo', Grep: 'Buscando', Glob: 'Buscando archivos', Skill: 'Consultando guías', WebSearch: 'Buscando en internet', WebFetch: 'Leyendo una página web', ToolSearch: 'Preparando herramientas', Bash: 'Ejecutando', PowerShell: 'Ejecutando', search_web: 'Buscando en internet', read_url_content: 'Leyendo una página web', view_file: 'Leyendo', write_file: 'Escribiendo', run_command: 'Ejecutando' };
+// Las fichas .json son internas del panel: no dicen nada al usuario.
+const archivoDe = (f) => !f ? '' : /\.json$/i.test(f) ? 'los datos del panel' : path.basename(f);
+const datos = (id, fase) => `${id} modo-panel${fase ? ' fase=' + fase : ''}`;
+const encargo = (id, fase) => `Atiende la petición ${id} del panel. Lee CLAUDE.md completo y sigue .claude/commands/peticiones.md con estos argumentos: ${datos(id, fase)}`;
+
+const MOTORES = {
+  claude: {
+    nombre: 'Claude',
+    buscar: () => enPath('claude') || deNpm('@anthropic-ai', 'claude-code', 'bin', 'claude.exe'),
+    args: (id, fase) => ['-p', `/peticiones ${datos(id, fase)}`, '--permission-mode', 'auto', '--permission-prompts', 'none', '--output-format', 'stream-json', '--verbose'],
+    leer(ev, t) {
+      if (ev.type === 'result') t.final = { texto: ev.result, error: ev.is_error };
+      if (ev.type !== 'assistant') return '';
+      for (const c of ev.message?.content || []) {
+        if (c.type === 'text' && c.text.trim()) return una(c.text);
+        if (c.type === 'tool_use') return una(c.input?.description || [HACIENDO[c.name] || 'Usando ' + c.name, archivoDe(c.input?.file_path)].filter(Boolean).join(' '));
+      }
+      return '';
+    },
+  },
+  codex: {
+    nombre: 'Codex',
+    // La app de Codex guarda su programa en una carpeta que cambia con cada actualización: se toma la más nueva.
+    buscar() {
+      const base = path.join(sistema.LOCAL, 'OpenAI', 'Codex', 'bin');
+      const deApp = listar(base).map((e) => path.join(base, e.name, 'codex.exe')).filter((f) => fs.existsSync(f)).sort((a, b) => info(b).mtimeMs - info(a).mtimeMs)[0];
+      return deApp || enPath('codex') || deNpm('@openai', 'codex', 'bin', 'codex.js');
+    },
+    sesion: ['login', 'status'],
+    // --ignore-user-config: no usa el proveedor ni el "acceso total" del config.toml personal, y tampoco lo modifica.
+    args: (id, fase) => ['exec', '--json', '--skip-git-repo-check', '--ignore-user-config',
+      '-c', 'approval_policy="on-request"', '-c', 'approvals_reviewer="auto_review"', ...(sistema.WIN ? ['-c', 'windows.sandbox="unelevated"'] : []),
+      '-c', 'default_permissions="estudio"',
+      '-c', 'permissions.estudio={extends=":workspace",filesystem={":workspace_roots"={"entrada"="read","material-externo"="read"}},network={enabled=true}}', encargo(id, fase)],
+    leer(ev, t) {
+      if (ev.type === 'turn.failed') t.final = { texto: ev.error?.message, error: true };
+      if (ev.type === 'turn.completed') t.final = { texto: t.ultimo, error: false };
+      if (ev.item?.type === 'agent_message') { t.ultimo = ev.item.text; return una(ev.item.text); }
+      if (ev.item?.type === 'command_execution') return una('Ejecutando ' + ev.item.command);
+      if (ev.item?.type === 'file_change') return 'Editando archivos';
+      return '';
+    },
+  },
+  antigravity: {
+    nombre: 'Antigravity',
+    buscar: () => enPath('agy', sistema.WIN ? [path.join(sistema.LOCAL, 'agy', 'bin')] : []),
+    args: (id, fase) => ['-p', encargo(id, fase), '--mode', 'auto', '--output-format', 'stream-json',
+      '--settings', JSON.stringify({ permissions: { deny: ['entrada', 'material-externo'].map((c) => `write_file(${path.join(RAIZ, c).split(path.sep).join('/')})`) } })],
+    leer(ev, t) {
+      if (ev.event === 'result') t.final = { texto: ev.result?.response || ev.result?.error?.message || ev.result?.error, error: ev.result?.status !== 'SUCCESS' };
+      const p = ev.step_update;
+      if (p?.step_type === 'tool') {
+        const q = p.tool_info?.parameters || {};
+        const f = q.Path || q.AbsolutePath || q.TargetFile;
+        return una([HACIENDO[p.tool_name] || 'Usando ' + p.tool_name, q.CommandLine || archivoDe(f)].filter(Boolean).join(' '));
+      }
+      if (p?.step_type === 'agent_response' && p.text_delta) {
+        if (t.paso !== p.step_index) { t.paso = p.step_index; t.ultimo = ''; }
+        t.ultimo += p.text_delta;
+        return una(t.ultimo);
+      }
+      return '';
+    },
+  },
+  // La puerta a cualquier otra IA: OpenRouter, DeepSeek, modelos locales con Ollama o LM Studio… Las claves las guarda OpenCode, no el panel.
+  opencode: {
+    nombre: 'OpenCode',
+    buscar: () => enPath('opencode') || deNpm('opencode-ai', 'bin', 'opencode.exe'),
+    args: (id, fase) => ['run', '--format', 'json', encargo(id, fase)],
+    env: (tarea) => ({ OPENCODE_CONFIG_CONTENT: JSON.stringify({ share: 'disabled', autoupdate: false, permission: tarea === 'copys' ? SOLO_LEE : PERMISOS }) }),
+    leer(ev, t) {
+      const p = ev.part || {}, q = p.state?.input || {};
+      if (ev.type === 'error') { t.final = { texto: ev.error?.data?.message || ev.error?.name || 'OpenCode no pudo responder.', error: true }; return ''; }
+      if (ev.type === 'text') { t.ultimo = p.text || ''; return una(t.ultimo); }
+      if (ev.type === 'step_finish' && p.reason !== 'tool-calls') t.final = p.reason === 'length' ? { texto: 'El modelo se quedó sin espacio para terminar. Prueba con uno que admita textos más largos.', error: true } : { texto: t.ultimo, error: false };
+      if (ev.type === 'tool_use') return una(q.description || (q.command ? haciendo(q.command) : [OC_HACE[p.tool] || 'Usando ' + p.tool, archivoDe(q.filePath)].filter(Boolean).join(' ')));
+      return ev.type === 'step_start' ? 'Pensando…' : '';
+    },
+  },
+};
+const OC_HACE = { read: 'Leyendo', edit: 'Editando', write: 'Escribiendo', apply_patch: 'Editando archivos', glob: 'Buscando archivos', grep: 'Buscando', bash: 'Ejecutando', webfetch: 'Leyendo una página web', websearch: 'Buscando en internet', skill: 'Consultando guías', task: 'Repartiendo el trabajo', todowrite: 'Organizando los pasos' };
+// Gana la última regla que coincide. Van las dos formas porque, fuera de un repositorio, OpenCode mide las rutas desde la raíz del disco.
+// Un comando de terminal, dicho para quien no programa.
+const haciendo = (c) => /render_mp4|hyperframes render/.test(c) ? 'Sacando el video' : /snapshot|qa_video|hyperframes (check|lint)/.test(c) ? 'Revisando cómo quedó' : /ff(mpeg|probe)/.test(c) ? 'Trabajando con el video' : 'Buscando datos';
+const PERMISOS = { edit: { '*': 'allow', ...Object.fromEntries(['entrada', 'material-externo'].flatMap((c) => [[c + '/*', 'deny'], ['*/' + c + '/*', 'deny']])) }, bash: 'allow', webfetch: 'allow', websearch: 'allow', external_directory: 'deny', question: 'deny' };
+const SOLO_LEE = { edit: 'deny', bash: 'deny', webfetch: 'deny', websearch: 'deny', task: 'deny', external_directory: 'deny', question: 'deny' };
+// Para pruebas: PANEL_FALSO=ejecutable|argumento sustituye al programa de todos los motores.
+const FALSO = process.env.PANEL_FALSO?.split('|');
+const programa = (m) => { if (FALSO) return FALSO; const p = MOTORES[m].buscar(); return p && [p].flat(); };
+
+// Sesión propia del usuario: no hereda credenciales ni ajustes de quien abrió el panel.
+const entorno = (mas) => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDE|ANTHROPIC_|OPENAI_API_KEY$|CODEX_API_KEY$)/i.test(k))), ...mas });
+const sesiones = {};
+function haySesion(m, cmd) {
+  if (FALSO || !MOTORES[m].sesion) return true;
+  const s = sesiones[m] ||= { ok: false, visto: 0 };
+  if (Date.now() - s.visto > 15000) {
+    s.visto = Date.now();
+    const p = spawn(cmd[0], MOTORES[m].sesion, { env: entorno(), stdio: 'ignore', windowsHide: true });
+    p.on('error', () => { s.ok = false; });
+    p.on('close', (c) => { s.ok = c === 0; });
+  }
+  return s.ok;
+}
+// ---------- consumo de cada plan ----------
+const VACIA = path.join(__dirname, 'cache', 'vacia');
+fs.mkdirSync(VACIA, { recursive: true });
+const consumo = require('./consumo')({ programa, entorno, cwd: VACIA });
+const modelos = require('./modelos')({ programa, entorno, cwd: VACIA, archivo: path.join(REGISTROS, 'modelos.json') });
+const verMotores = () => Object.entries(MOTORES).map(([id, m]) => { const cmd = programa(id); return { id, nombre: m.nombre, instalado: !!cmd, listo: !!cmd && haySesion(id, cmd), modelos: modelos.de(id) }; });
+
+function anotar(id, de, txt) {
+  try {
+    const p = JSON.parse(leer(archivoPeticion(id)));
+    p.notas = [...(p.notas || []), { de, fecha: ahora(), texto: txt.slice(0, 5000) }];
+    p.actualizada = ahora();
+    guardar(id, p);
+  } catch (e) { console.error('No se pudo anotar en ' + id + ':', e.message); }
+}
+const notasAgente = (id) => { try { return JSON.parse(leer(archivoPeticion(id))).notas.filter((n) => n.de !== 'usuario').length; } catch { return 0; } };
+
+// Red de seguridad para entrada/: compara nombres, tamaños y fechas antes y después de cada trabajo.
+function fotoEntrada() {
+  const m = new Map();
+  try {
+    for (const e of fs.readdirSync(path.join(RAIZ, 'entrada'), { recursive: true, withFileTypes: true })) {
+      if (!e.isFile()) continue;
+      const f = path.join(e.parentPath, e.name), st = info(f);
+      if (st) m.set(rel(f), st.size + ':' + st.mtimeMs);
+    }
+  } catch { /* sin carpeta entrada */ }
+  return m;
+}
+
+// ---------- trabajo en equipo ----------
+// Un agente escribe el guion, otro diseña y otro revisa. El panel decide qué fase toca a partir de lo último que
+// aprobó o corrigió el usuario; las aprobaciones siguen siendo suyas, solo diseño -> revisión pasa sin preguntar.
+const FASES = { guion: 'guion', diseno: 'diseno', revision: 'revision', final: 'revision' }; // fase -> puesto que la hace
+const PUESTOS = ['guion', 'diseno', 'revision'];
+function faseDe(p) {
+  const notas = p.notas || [], ultima = notas.at(-1);
+  if (!notas.some((n) => n.de !== 'usuario')) return 'guion';
+  // Sin "propuesta" nadie ha dejado nada nuevo por aprobar desde que empezó la fase guardada: se retoma esa.
+  const prop = p.propuesta || (p.fase ? '' : mediosDe({ resultado: '', ...p }).some((m) => m.tipo === 'video') ? 'prueba' : 'guion');
+  const dijo = ultima.de === 'usuario' ? ultima.texto : '';
+  if (/^Cambios:/.test(dijo) && /^(revision|final)$/.test(p.fase)) return 'diseno';
+  if (p.fase && (!prop || prop === 'preguntas')) return p.fase;
+  if (/^Aprobado\./.test(dijo)) return { guion: 'diseno', prueba: 'final' }[prop] || 'guion';
+  if (prop === 'guion') return 'guion';
+  return /^Cambios:/.test(dijo) || !p.fase ? 'diseno' : p.fase;
+}
+function preparar(id, equipo) {
+  const p = JSON.parse(leer(archivoPeticion(id)));
+  if (p.tipo === 'virales') return '';
+  p.fase = faseDe(p);
+  delete p.propuesta;
+  if (equipo) p.equipo = equipo; else delete p.equipo;
+  guardar(id, p);
+  return p.fase;
+}
+// Al terminar bien una fase: deja claro qué se está proponiendo y, si toca, pasa la prueba a quien revisa.
+function cerrarFase(id, fase, equipo, desde, usados) {
+  let p;
+  try { p = JSON.parse(leer(archivoPeticion(id))); } catch { return; }
+  if (!fase || p.estado === 'falta-material') return;
+  if (p.estado === 'lista') { p.propuesta = 'prueba'; return guardar(id, p); } // unos cambios posteriores vuelven a diseño
+  const hayPrueba = mediosDe({ resultado: '', ...p }).some((m) => m.fecha >= desde && (m.tipo === 'video' || p.tipo === 'imagen'));
+  if (equipo && fase === 'diseno' && p.propuesta !== 'preguntas' && hayPrueba) {
+    p.estado = 'en-proceso'; delete p.propuesta;
+    guardar(id, p);
+    cola.unshift({ id, motor: equipo.revision, equipo, modelos: usados, fase: 'revision' });
+    return;
+  }
+  if (!['guion', 'prueba', 'preguntas'].includes(p.propuesta)) p.propuesta = fase === 'guion' ? 'guion' : fase === 'revision' || (fase === 'diseno' && hayPrueba) ? 'prueba' : 'preguntas';
+  if (equipo) p.estado = 'por-aprobar';
+  guardar(id, p);
+}
+
+// ---------- un clip de Google Flow, o una voz de Google AI Studio, con el Chrome del usuario ----------
+// El agente solo maneja el navegador y lee la petición: no escribe archivos ni ejecuta nada. El panel recoge la descarga.
+const DESCARGAS = sistema.descargas();
+const SIN = ['Bash', 'PowerShell', 'Write', 'Edit', 'NotebookEdit', 'WebFetch', 'WebSearch', 'Agent', 'Glob', 'Grep', 'SendMessage', 'ListAgents', 'RemoteTrigger', 'PushNotification', 'SavePlugin', 'ScheduleWakeup', 'CronCreate', 'CronDelete', 'CronList', 'EnterWorktree', 'ExitWorktree', 'mcp__claude_ai_Claude_Docs', 'mcp__claude_ai_Google_Drive', 'mcp__claude-code-remote', 'mcp__claude-in-chrome__javascript_tool', 'mcp__claude-in-chrome__file_upload', 'mcp__claude-in-chrome__upload_image', 'mcp__claude-in-chrome__read_network_requests'];
+// Antigravity usa su subagente de navegador (Chrome DevTools): solo el sitio que toca, sin terminal, sin escribir y sin ejecutar código en la página.
+function argsFlowAgy(t) {
+  const sitio = t.tope ? 'labs.google' : 'aistudio.google.com', guia = t.tope ? 'flow' : 'voz-google';
+  const allow = [`execute_url(${sitio})`, `download_url(${sitio})`, 'mcp(chrome_devtools/*)'];
+  const deny = ['command(*)', 'write_file(*)', 'read_url(*)', ...['evaluate_script', 'upload_file', 'list_network_requests', 'get_network_request'].map((x) => `mcp(chrome_devtools/${x})`)];
+  const pide = `/browser Lee completo .claude/commands/${guia}.md y síguelo con estos argumentos: ${t.id} clip=${t.clip}${t.tope ? ' tope=' + t.tope : ''}. Donde habla de herramientas de Claude en Chrome, usa tu subagente de navegador y pásale todas las reglas, el texto completo y el sitio. No lo lances otra vez si ya se pulsó generar. Termina como pide ese archivo.`;
+  return ['-p', pide, '--mode', 'auto', '--output-format', 'stream-json', '--settings', JSON.stringify({ permissions: { allow, deny } })];
+}
+const argsFlow = (t) => t.motor === 'antigravity' ? argsFlowAgy(t) : ['-p', t.tope ? `/flow ${t.id} clip=${t.clip} tope=${t.tope}` : `/voz-google ${t.id} clip=${t.clip}`, '--chrome', '--permission-mode', 'auto', '--permission-prompts', 'none', '--disallowedTools', SIN.join(','), '--output-format', 'stream-json', '--verbose'];
+const esFlow = (x) => /^google flow$/i.test(String(x?.herramienta || '').trim()), esVozGoogle = (x) => /^google ai studio$/i.test(String(x?.herramienta || '').trim());
+// Las dos herramientas piden Google Chrome: con Brave, Edge u otros no se conectan.
+const hayChrome = () => !!FALSO || sistema.hayChrome();
+const chromeAbierto = () => !!FALSO || sistema.chromeAbierto();
+function cerrarClip(tarea, salida) {
+  const dato = (k) => new RegExp('^\\W*' + k + ':\\s*`?(.+?)`?\\W*$', 'mi').exec(salida)?.[1].trim() || '';
+  const creditos = /^\d+/.exec(dato('CREDITOS'))?.[0], nombre = /^[ \t>*`-]*DESCARGA:[ \t]*`?([^`\r\n]+?)`?[ \t]*$/mi.exec(salida)?.[1].trim() || '';
+  let aviso = '';
+  const voz = tarea.fase === 'voz';
+  try {
+    const p = JSON.parse(leer(archivoPeticion(tarea.id))), x = p.externos[tarea.clip];
+    if (nombre) {
+      const f = path.join(DESCARGAS, nombre), st = nombre === path.basename(nombre) && info(f), ext = path.extname(nombre).toLowerCase();
+      // Solo vale un archivo del tipo pedido que haya llegado a Descargas mientras el agente trabajaba.
+      if (!st || !st.isFile() || !st.size || !(voz ? ['.wav', '.mp3', '.m4a', '.ogg'] : ['.mp4', '.mov', '.webm', '.png', '.jpg', '.jpeg', '.webp']).includes(ext) || Math.max(st.birthtimeMs, st.mtimeMs) < tarea.desde - 2000) aviso = 'No encontré ese archivo en Descargas. Búscalo ahí y súbelo a su recuadro.';
+      else if (x.archivo) aviso = 'El clip ya tenía un archivo, así que dejé el nuevo en Descargas.';
+      else {
+        const dir = path.join(EXTERNO, p.marca), base = voz ? 'voz-' + aSlug(tarea.id) : 'flow-' + (aSlug(String(x.titulo || 'clip')) || 'clip');
+        fs.mkdirSync(dir, { recursive: true });
+        let destino = path.join(dir, base + ext);
+        for (let i = 2; fs.existsSync(destino); i++) destino = path.join(dir, `${base}-${i}${ext}`);
+        fs.copyFileSync(f, destino, fs.constants.COPYFILE_EXCL);
+        x.archivo = rel(destino);
+        guardar(tarea.id, p);
+      }
+    }
+  } catch (e) { aviso = 'No pude guardar el clip en la petición: ' + e.message; }
+  const limpio = salida.replace(/^[ \t>*`-]*(CREDITOS|DESCARGA):.*$/gmi, '').replace(/```\s*```/g, '').trim();
+  anotar(tarea.id, tarea.motor, [`${voz ? 'Voz de Google AI Studio' : `Google Flow, clip ${tarea.clip + 1}`}. ${limpio}`, creditos ? `Créditos gastados: ${creditos}.` : '', aviso].filter(Boolean).join('\n\n'));
+}
+
+// ---------- copys con hashtags de una entrega ----------
+// El agente solo lee y responde un JSON; el panel lo comprueba y lo guarda. No publica nada.
+const fallosCopys = new Map();
+const LEE = [...SIN.filter((x) => !['Glob', 'Grep'].includes(x)), 'Skill'];
+function argsCopys(t) {
+  const pide = `Lee completo .claude/commands/copys.md y síguelo con este encargo: ${t.encargo}`;
+  if (t.motor === 'codex') return ['exec', '--json', '--skip-git-repo-check', '--ignore-user-config', '--sandbox', 'read-only', '-c', 'approval_policy="never"', pide];
+  if (t.motor === 'opencode') return ['run', '--format', 'json', pide];
+  if (t.motor === 'antigravity') return ['-p', pide, '--mode', 'auto', '--output-format', 'stream-json', '--settings', JSON.stringify({ permissions: { deny: ['command(*)', 'write_file(*)', 'read_url(*)'] } })];
+  return ['-p', pide, '--permission-mode', 'auto', '--permission-prompts', 'none', '--disallowedTools', LEE.join(','), '--output-format', 'stream-json', '--verbose'];
+}
+const correr = (exe, args) => new Promise((si) => { const p = spawn(exe, args, { windowsHide: true, timeout: 60000 }); let s = ''; p.stdout.on('data', (d) => { s += d; }); p.stderr.resume(); p.on('error', () => si('')); p.on('close', (c) => si(c === 0 ? s || 'ok' : '')); });
+// Ocho fotogramas repartidos por todo el video, para que el agente vea de qué trata.
+async function hojaDe(v, base) {
+  if (v.tipo !== 'video') return v.ruta;
+  const f = path.join(RAIZ, v.ruta), seg = parseFloat(await correr('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f]));
+  if (!(seg > 0)) return '';
+  return await correr('ffmpeg', ['-v', 'error', '-y', '-i', f, '-vf', `fps=${(8 / seg).toFixed(5)},scale=360:-2,tile=4x2`, '-frames:v', '1', base + '.jpg']) ? rel(base + '.jpg') : '';
+}
+async function pedirCopys(clave, { redes, indicaciones = '', motor, modelos: ms }) {
+  const id = 'copys:' + clave;
+  if (actual?.id === id || enCola(id) || preparando.has(id)) throw fallo(409, 'Ya se están escribiendo.');
+  const g = typeof clave === 'string' && slugsMarcas().includes(clave.split('/')[0]) && leerEntregas(clave.split('/')[0], leerRegistro(clave.split('/')[0])).find((x) => x.clave === clave);
+  if (!g) throw fallo(404, 'Esa entrega ya no existe.');
+  preparando.add(id);
+  try {
+    const v = g.versiones[0], dir = path.join(CACHE, 'copys'), base = path.join(dir, aSlug(g.marca) + '-' + crypto.createHash('sha1').update(clave).digest('hex').slice(0, 12));
+    fs.mkdirSync(dir, { recursive: true });
+    const previos = Object.fromEntries(redes.map((r) => [r, (g.copys?.redes[r] || []).map((o) => o.texto)]).filter(([, l]) => l.length));
+    fs.writeFileSync(base + '.json', JSON.stringify({ marca: g.marca, entrega: v.ruta, tipo: g.tipo, tema: g.tema, formato: g.formato, duracion: v.duracion, descripcion: v.descripcion, hoja: await hojaDe(v, base), redes, indicaciones, previos }, null, 2));
+    fallosCopys.delete(clave);
+    cola.push({ id, copys: clave, redes, encargo: rel(base + '.json'), motor, modelos: modelos.limpiar(ms) });
+  } finally { preparando.delete(id); }
+  const espera = !!actual;
+  siguiente();
+  return { espera };
+}
+const preparando = new Set();
+function cerrarCopys(turno, salida) {
+  const mal = () => { fallosCopys.set(turno.copys, 'La respuesta llegó incompleta. Vuelve a intentarlo.'); };
+  let r;
+  try { r = JSON.parse(salida.slice(salida.indexOf('{'), salida.lastIndexOf('}') + 1)); } catch { return mal(); }
+  const previo = leerCopys(turno.copys), redes = { ...previo?.redes };
+  let nuevos = 0;
+  for (const red of turno.redes) {
+    const l = (Array.isArray(r.redes?.[red]) ? r.redes[red] : []).slice(0, 3).map((o) => {
+      const vistos = new Set();
+      const hashtags = (Array.isArray(o?.hashtags) ? o.hashtags : []).map((h) => '#' + String(h).normalize('NFC').replace(/[^\p{L}\p{M}\p{N}_]/gu, '')).filter((h) => h.length > 1 && !vistos.has(h.toLowerCase()) && vistos.add(h.toLowerCase())).slice(0, REDES[red]);
+      return { enfoque: texto(o?.enfoque, 40), ...(red === 'youtube' ? { titulo: texto(o?.titulo, 100) } : {}), texto: texto(o?.texto, 2000), hashtags, fecha: ahora() };
+    }).filter((o) => o.texto);
+    nuevos += l.length;
+    // Los nuevos van primero; los anteriores se conservan por si gustaban más.
+    if (l.length) redes[red] = [...l, ...(redes[red] || [])].slice(0, 8);
+  }
+  if (!nuevos) return mal();
+  const f = rutaCopys(turno.copys);
+  try {
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f + '.tmp', JSON.stringify({ fecha: ahora(), de: turno.motor, redes, aviso: texto(r.aviso, 400) }, null, 2) + '\n');
+    fs.renameSync(f + '.tmp', f);
+  } catch (e) { fallosCopys.set(turno.copys, 'No pude guardarlos: ' + e.message); }
+}
+// Si la petición pidió copys, se escriben solos al entregar el final (una vez por video).
+function copysAlEntregar(id, turno, desde) {
+  let p; try { p = JSON.parse(leer(archivoPeticion(id))); } catch { return; }
+  const redes = redesDe(p.copys);
+  if (p.estado !== 'lista' || !redes.length) return;
+  const nuevas = leerEntregas(p.marca, []).filter((g) => !g.copys && g.versiones.some((v) => v.fecha >= desde)).slice(0, 6);
+  for (const g of nuevas) pedirCopys(g.clave, { redes, motor: turno.equipo ? turno.equipo.guion : turno.motor, modelos: turno.modelos }).catch((e) => fallosCopys.set(g.clave, e.message));
+}
+
+function siguiente() {
+  if (actual || !cola.length) return;
+  const turno = cola.shift(), { id, equipo } = turno, copys = turno.copys;
+  const anota = (m, t) => { if (copys) fallosCopys.set(copys, t); else anotar(id, m, t); };
+  if (!copys && !fs.existsSync(path.join(PETICIONES, id + '.json'))) return siguiente();
+  let fase = '';
+  const flow = turno.clip !== undefined;
+  try {
+    if (copys) fase = 'copys';
+    else if (flow) fase = turno.tope ? 'flow' : 'voz';
+    else if (turno.fase) { const p = JSON.parse(leer(archivoPeticion(id))); p.fase = fase = turno.fase; guardar(id, p); } else fase = preparar(id, equipo);
+  } catch (e) { console.error('No se pudo preparar ' + id + ':', e.message); return siguiente(); }
+  const motor = equipo ? equipo[FASES[fase] || 'guion'] : turno.motor;
+  const M = MOTORES[motor], cmd = programa(motor);
+  if (!cmd) { anota(motor, 'No pude empezar: ' + M.nombre + ' no está instalado en esta PC.'); return siguiente(); }
+  const antes = copys ? 0 : notasAgente(id), entrada = fotoEntrada();
+  const log = fs.createWriteStream(path.join(REGISTROS, `${id.replace(/[^\w-]+/g, '-')}_${motor}_${Date.now()}.log`));
+  log.on('error', () => {});
+  const hijo = spawn(cmd[0], [...cmd.slice(1), ...(copys ? argsCopys(turno) : flow ? argsFlow(turno) : M.args(id, equipo && fase)), ...modelos.args(motor, turno.modelos)], { cwd: RAIZ, env: entorno(M.env?.(fase)), stdio: ['ignore', 'pipe', 'pipe'], ...sistema.GRUPO });
+  const tarea = actual = { id, motor, fase: equipo || flow || copys ? fase : '', clip: turno.clip, copys, modelo: turno.modelos?.[motor] || '', hijo, desde: Date.now(), actividad: 'Arrancando…', detenida: false, final: null, ultimo: '' };
+  let resto = '', errores = '', cerrada = false;
+  hijo.stdout.setEncoding('utf8').on('data', (t) => {
+    log.write(t);
+    const lineas = (resto + t).split('\n');
+    resto = lineas.pop();
+    for (const l of lineas) {
+      if (l.includes('"tool_use"')) tarea.empezo = true;
+      try { tarea.actividad = M.leer(JSON.parse(l), tarea) || tarea.actividad; } catch { /* línea que no es JSON */ }
+    }
+  });
+  hijo.stderr.setEncoding('utf8').on('data', (t) => { log.write(t); errores = (errores + t).slice(-1500); });
+  const terminar = (codigo) => {
+    if (cerrada) return;
+    cerrada = true;
+    log.end();
+    const salida = String(tarea.final?.texto || '').trim();
+    // Modelo no disponible: solo se repite con otro si no llegó a hacer nada, para no duplicar trabajo ni créditos.
+    const sin = motor === 'claude' && !tarea.detenida && tarea.final?.error ? modelos.fallo(tarea.modelo, salida) : null;
+    const relevo = sin && !tarea.empezo ? sin.relevo : '';
+    if (tarea.detenida) anota(motor, 'Detenido desde el panel. Lo que ya se había hecho sigue guardado.');
+    else if (relevo) {
+      if (!copys) anotar(id, motor, `${modelos.nombre(tarea.modelo)}: ${sin.aviso.toLowerCase()}. Sigo con ${modelos.nombre(relevo)}.`);
+      cola.unshift({ ...turno, fase: flow || copys ? undefined : fase, modelos: { ...turno.modelos, claude: relevo } });
+    } else if (sin) anota(motor, `No pude terminar: ${modelos.nombre(tarea.modelo)}, ${sin.aviso.toLowerCase()}. Elige otro modelo en Inicio y pulsa “Empezar ya”.`);
+    else if (codigo !== 0 || !tarea.final || tarea.final.error) {
+      const motivo = salida || errores.trim() || 'Terminó sin dar respuesta (código ' + codigo + ').';
+      anota(motor, 'No pude terminar. ' + motivo + (/log ?in|authenticat|oauth|401/i.test(motivo) ? '\n\nParece que falta iniciar sesión en ' + M.nombre + '. Elígelo en Inicio y pulsa “Cómo activarlo”.' : ''));
+    } else if (copys) cerrarCopys(turno, salida);
+    else if (flow) cerrarClip(tarea, salida);
+    else if (notasAgente(id) === antes && salida) anotar(id, motor, salida);
+    const despues = fotoEntrada();
+    const tocados = [...entrada].filter(([f, v]) => despues.get(f) !== v).map(([f]) => f);
+    if (tocados.length) anota(motor, 'ATENCIÓN: durante este trabajo cambiaron o desaparecieron archivos de entrada/. Revísalos:\n' + tocados.slice(0, 30).join('\n'));
+    const bien = !flow && !copys && !tarea.detenida && codigo === 0 && tarea.final && !tarea.final.error;
+    if (bien) cerrarFase(id, fase, equipo, tarea.desde, turno.modelos);
+    actual = null;
+    if (bien) copysAlEntregar(id, turno, tarea.desde);
+    siguiente();
+  };
+  hijo.on('error', (e) => { errores = e.message; terminar(-1); });
+  hijo.on('close', terminar);
+}
+const enCola = (id) => cola.some((x) => x.id === id);
+
+const matar = () => sistema.detener(actual?.hijo);
+// Fuera de Windows el agente va en su propio grupo: al cerrar el panel hay que detenerlo a mano.
+if (!sistema.WIN) for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => { matar(); process.exit(0); });
+for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) process.on(s, () => { matar(); process.exit(0); });
+
+function mover(d, fuera) {
+  const hechos = { peticiones: [], virales: [] }, bueno = (id) => /^[a-z0-9-]+$/i.test(typeof id === 'string' ? id : '');
+  const pasar = (dir, guardados, id) => {
+    const [de, a] = (fuera ? [dir, guardados] : [guardados, dir]).map((x) => path.join(x, id + '.json'));
+    if (!fs.existsSync(de) || fs.existsSync(a)) return false;
+    fs.mkdirSync(path.dirname(a), { recursive: true });
+    fs.renameSync(de, a);
+    return true;
+  };
+  for (const id of Array.isArray(d.peticiones) ? d.peticiones : []) {
+    if (!bueno(id)) continue;
+    if (fuera) {
+      if (actual?.id === id || enCola(id)) continue;
+      try { if (JSON.parse(leer(archivoPeticion(id))).estado !== 'lista') continue; } catch { continue; }
+    }
+    if (pasar(PETICIONES, ARCHIVADAS, id)) hechos.peticiones.push(id);
+  }
+  for (const v of Array.isArray(d.virales) ? d.virales : []) {
+    if (!bueno(v?.id)) continue;
+    const dir = path.join(VIRALES, marcaValida(v.marca));
+    if (pasar(dir, path.join(dir, 'archivados'), v.id)) hechos.virales.push({ id: v.id, marca: v.marca });
+  }
+  return hechos;
+}
+// OpenCode puede usar modelos locales o de otras empresas: nunca se elige uno por el usuario.
+function exigirModelo(ias, ms) { if (ias.includes('opencode') && !modelos.limpiar(ms).opencode) throw fallo(400, 'Elige primero un modelo de OpenCode.'); }
+const acciones = {
+  empezar(d) {
+    archivoPeticion(d.id);
+    const equipo = d.motor === 'equipo' ? Object.fromEntries(PUESTOS.map((x) => [x, d.equipo?.[x]])) : null;
+    for (const m of equipo ? Object.values(equipo) : [d.motor]) {
+      if (typeof m !== 'string' || !Object.hasOwn(MOTORES, m)) throw fallo(400, 'Elige con quién trabajar.');
+      if (!programa(m)) throw fallo(409, 'Falta instalar ' + MOTORES[m].nombre + ' en esta PC.');
+    }
+    exigirModelo(equipo ? Object.values(equipo) : [d.motor], d.modelos);
+    if (actual?.id === d.id || enCola(d.id)) throw fallo(409, 'Esta petición ya está en marcha.');
+    cola.push({ id: d.id, motor: d.motor, equipo, modelos: modelos.limpiar(d.modelos) });
+    const espera = !!actual;
+    siguiente();
+    return { espera };
+  },
+  // Cada pulsación autoriza una sola generación de un solo clip, con tope de créditos. La voz usa la cuota gratis y no lleva tope.
+  flow(d) {
+    const p = JSON.parse(leer(archivoPeticion(d.id))), clip = Number(d.indice);
+    const x = Number.isInteger(clip) && Array.isArray(p.externos) && p.externos[clip], voz = esVozGoogle(x), tope = voz ? 0 : Number(d.tope);
+    if (!x || !(voz || esFlow(x)) || !x.prompt) throw fallo(404, 'Eso no se puede generar con tu Chrome.');
+    if (p.estado !== 'falta-material') throw fallo(409, 'Esta petición ya no espera material.');
+    if (x.archivo) throw fallo(409, 'Ese clip ya tiene archivo. Quítalo primero con “Cambiar”.');
+    if (!voz && (!Number.isInteger(tope) || tope < 1 || tope > 1000)) throw fallo(400, 'Escribe un tope de créditos entre 1 y 1000.');
+    if ([actual, ...cola].some((t) => t?.id === d.id && (t.clip === undefined || t.clip === clip))) throw fallo(409, 'Ya está en marcha.');
+    const motor = d.motor === 'antigravity' ? 'antigravity' : 'claude';
+    if (!programa(motor)) throw fallo(409, `Falta instalar ${MOTORES[motor].nombre} en esta PC.`);
+    if (!hayChrome()) throw fallo(409, 'Falta instalar Google Chrome. Brave y Edge no sirven para esto.');
+    if (!chromeAbierto()) throw fallo(409, 'Abre Chrome en la PC y vuelve a pulsar.');
+    cola.push({ id: d.id, motor, clip, tope, modelos: modelos.limpiar(d.modelos) });
+    const espera = !!actual;
+    siguiente();
+    return { espera };
+  },
+  // Una pulsación = una tanda de copys de una entrega. No publica nada.
+  copys(d) {
+    const redes = redesDe(d.redes);
+    if (!redes.length) throw fallo(400, 'Elige al menos una red.');
+    if (typeof d.motor !== 'string' || !Object.hasOwn(MOTORES, d.motor)) throw fallo(400, 'Elige con quién trabajar.');
+    if (!programa(d.motor)) throw fallo(409, 'Falta instalar ' + MOTORES[d.motor].nombre + ' en esta PC.');
+    exigirModelo([d.motor], d.modelos);
+    return pedirCopys(d.clave, { redes, indicaciones: texto(d.indicaciones, 1000), motor: d.motor, modelos: d.modelos });
+  },
+  probarmodelo: (d) => modelos.probar(d.modelo),
+  // Vuelve a leer los modelos de OpenCode, por si el usuario acaba de conectar otro proveedor.
+  releermodelos: async () => { await modelos.releer(); return {}; },
+  detener(d) {
+    if (actual?.id === d.id) { actual.detenida = true; actual.actividad = 'Deteniendo…'; matar(); }
+    else cola = cola.filter((x) => x.id !== d.id);
+    return {};
+  },
+  crear(d) {
+    const c = camposPeticion(d);
+    const id = nuevoId();
+    guardar(id, { ...c, estado: 'nueva', creada: ahora(), actualizada: ahora(), notas: [], externos: [], resultado: '' });
+    return { id };
+  },
+  cambiar(d) {
+    const p = JSON.parse(leer(archivoPeticion(d.id)));
+    if (d.campos) Object.assign(p, camposPeticion(d.campos));
+    if (d.versiones) p.versiones = versionesDe(d.versiones);
+    if (ESTADOS.includes(d.estado)) p.estado = d.estado;
+    const nota = texto(d.nota, 3000);
+    if (nota) p.notas = [...(p.notas || []), { de: 'usuario', fecha: ahora(), texto: nota }];
+    p.actualizada = ahora();
+    guardar(d.id, p);
+    return { id: d.id };
+  },
+  archivar(d) {
+    if (actual?.id === d.id || enCola(d.id)) throw fallo(409, 'Esta petición está en marcha. Detenla primero.');
+    fs.renameSync(archivoPeticion(d.id), path.join(ARCHIVADAS, d.id + '.json'));
+    return { id: d.id };
+  },
+  // Quitar no borra: mueve a la carpeta de archivados, para poder deshacer. Los videos de salida/ no se tocan.
+  quitar: (d) => mover(d, true),
+  restaurar: (d) => mover(d, false),
+  // Asocia un archivo ya subido a uno de los clips que pidió el agente.
+  externo(d) {
+    const p = JSON.parse(leer(archivoPeticion(d.id)));
+    const x = Array.isArray(p.externos) && p.externos[d.indice];
+    if (!x) throw fallo(404, 'Ese clip ya no está en la petición.');
+    if (d.ruta && !(rutaSegura(d.ruta) && d.ruta.startsWith('material-externo/' + p.marca + '/'))) throw fallo(400, 'Archivo no válido.');
+    x.archivo = d.ruta || '';
+    p.actualizada = ahora();
+    guardar(d.id, p);
+    return {};
+  },
+  ...skills.acciones,
+  marca: crearMarca,
+  completar: completarFicha,
+  viral(d) {
+    const marca = marcaValida(d.marca), url = enlace(d.url);
+    if (!url) throw fallo(400, 'Pega el enlace completo del video.');
+    const id = d.id ? String(d.id) : nuevoId();
+    if (!/^[a-z0-9-]+$/i.test(id)) throw fallo(400, 'Identificador no válido.');
+    const dir = path.join(VIRALES, marca), f = path.join(dir, id + '.json');
+    if (d.id && !fs.existsSync(f)) throw fallo(404, 'Ese viral ya no existe.');
+    const previo = d.id ? JSON.parse(leer(f)) : { fecha: ahora(), origen: 'usuario' };
+    const v = { ...previo, url };
+    for (const k of ['titulo', 'cuenta', 'gancho', 'porque', 'adaptar', 'evitar']) if (typeof d[k] === 'string') v[k] = texto(d[k], 1500);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(f, JSON.stringify(v, null, 2) + '\n');
+    return { id };
+  },
+  viralArchivar(d) {
+    const dir = path.join(VIRALES, marcaValida(d.marca));
+    const f = /^[a-z0-9-]+$/i.test(d.id || '') && path.join(dir, d.id + '.json');
+    if (!f || !fs.existsSync(f)) throw fallo(404, 'Ese viral ya no existe.');
+    fs.mkdirSync(path.join(dir, 'archivados'), { recursive: true });
+    fs.renameSync(f, path.join(dir, 'archivados', d.id + '.json'));
+    return {};
+  },
+  carpeta(d) {
+    const f = rutaSegura(d.ruta);
+    if (!f) throw fallo(404, 'No encuentro ese archivo.');
+    sistema.mostrar(f);
+    return {};
+  },
+};
+
+// ---------- miniaturas (ffmpeg, como mucho 3 a la vez) ----------
+let activas = 0;
+const espera = [];
+const enCurso = new Map();
+function miniatura(f) {
+  const st = info(f);
+  const destino = path.join(CACHE, crypto.createHash('sha1').update(f + st.mtimeMs + st.size).digest('hex') + '.jpg');
+  if (fs.existsSync(destino)) return Promise.resolve(destino);
+  if (enCurso.has(destino)) return enCurso.get(destino);
+  const correr = (seg) => new Promise((ok, mal) => {
+    const tmp = destino.replace(/\.jpg$/, '.tmp.jpg');
+    const args = ['-v', 'error', '-y', ...(seg ? ['-ss', String(seg)] : []), '-i', f, '-frames:v', '1', '-vf', "scale='min(420,iw)':-2", '-q:v', '4', tmp];
+    const p = spawn('ffmpeg', args, { stdio: 'ignore', windowsHide: true });
+    const reloj = setTimeout(() => p.kill(), 30000);
+    p.on('error', (e) => { clearTimeout(reloj); mal(e); });
+    p.on('close', () => { clearTimeout(reloj); if (!info(tmp)) return mal(new Error('sin imagen')); fs.renameSync(tmp, destino); ok(destino); });
+  });
+  const tarea = (async () => {
+    if (activas >= 3) await new Promise((r) => espera.push(r)); else activas++;
+    try { return clase(f) === 'video' ? await correr(2).catch(() => correr(0)) : await correr(0); }
+    finally { const sig = espera.shift(); if (sig) sig(); else activas--; enCurso.delete(destino); }
+  })();
+  enCurso.set(destino, tarea);
+  return tarea;
+}
+
+// ---------- HTTP ----------
+function enviarArchivo(req, res, f, tipo, cache) {
+  const st = info(f);
+  // sandbox: un SVG abierto directamente no puede ejecutar código en el panel.
+  const cab = { ...(tipo === 'image/svg+xml' ? { 'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'" } : {}), 'X-Content-Type-Options': 'nosniff', 'Content-Type': tipo, 'Accept-Ranges': 'bytes', 'Cache-Control': cache };
+  const r = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+  let ini = 0, fin = st.size - 1, codigo = 200;
+  if (r && (r[1] || r[2])) {
+    if (r[1]) { ini = Number(r[1]); if (r[2]) fin = Math.min(Number(r[2]), fin); } else ini = Math.max(0, st.size - Number(r[2]));
+    if (ini > fin) { res.writeHead(416, { 'Content-Range': 'bytes */' + st.size }); return res.end(); }
+    codigo = 206;
+    cab['Content-Range'] = `bytes ${ini}-${fin}/${st.size}`;
+  }
+  cab['Content-Length'] = Math.max(0, fin - ini + 1);
+  res.writeHead(codigo, cab);
+  if (req.method === 'HEAD' || !st.size) return res.end();
+  const s = fs.createReadStream(f, { start: ini, end: fin });
+  s.on('error', () => res.destroy());
+  res.on('close', () => s.destroy());
+  s.pipe(res);
+}
+
+const json = (res, codigo, d) => { res.writeHead(codigo, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(d)); };
+
+function cuerpo(req) {
+  return new Promise((ok, mal) => {
+    const trozos = []; let n = 0;
+    req.on('data', (c) => { n += c.length; if (n > 200000) { mal(fallo(413, 'Demasiado texto.')); req.destroy(); } else trozos.push(c); });
+    req.on('end', () => { try { ok(JSON.parse(Buffer.concat(trozos).toString('utf8'))); } catch { mal(fallo(400, 'Datos no válidos.')); } });
+    req.on('error', mal);
+  });
+}
+
+const ESTATICOS = { '/estilo.css': 'text/css; charset=utf-8', '/app.js': 'text/javascript; charset=utf-8', '/guia.js': 'text/javascript; charset=utf-8', '/demo.js': 'text/javascript; charset=utf-8' };
+const HOSTS = [`localhost:${PUERTO}`, `127.0.0.1:${PUERTO}`];
+const servidor = http.createServer(async (req, res) => {
+  try {
+    // Solo este equipo: evita que otra web abierta en el navegador use el panel.
+    if (!HOSTS.includes(req.headers.host)) throw fallo(403, 'Solo acceso local.');
+    const url = new URL(req.url, 'http://' + req.headers.host);
+    if (req.method === 'POST') {
+      if (req.headers.origin !== 'http://' + req.headers.host || !/^application\/json/.test(req.headers['content-type'] || '')) throw fallo(403, 'Origen no permitido.');
+      const nombre = url.pathname.replace('/api/', '');
+      if (!Object.hasOwn(acciones, nombre)) throw fallo(404, 'No existe.');
+      return json(res, 200, await acciones[nombre](await cuerpo(req)));
+    }
+    if (req.method === 'PUT' && url.pathname === '/api/subir') {
+      if (req.headers.origin !== 'http://' + req.headers.host) throw fallo(403, 'Origen no permitido.');
+      return json(res, 200, await subir(req, url.searchParams));
+    }
+    if (req.method !== 'GET' && req.method !== 'HEAD') throw fallo(405, 'Método no permitido.');
+    if (url.pathname === '/') return enviarArchivo(req, res, path.join(__dirname, 'index.html'), 'text/html; charset=utf-8', 'no-store');
+    if (Object.hasOwn(ESTATICOS, url.pathname)) return enviarArchivo(req, res, path.join(__dirname, url.pathname.slice(1)), ESTATICOS[url.pathname], 'no-store');
+    if (url.pathname === '/api/guia') return json(res, 200, { edicion: leer(path.join(RAIZ, 'GUIA-EDICION.md')) });
+    if (url.pathname === '/api/consumo') return json(res, 200, await consumo(url.searchParams.has('ya')));
+    if (url.pathname === '/api/equipo') return json(res, 200, await sistema.revisar());
+    if (url.pathname === '/api/estado') return json(res, 200, estado());
+    if (url.pathname === '/api/skill') return json(res, 200, skills.ver(url.searchParams.get('id')));
+    if (url.pathname === '/api/borrador') return json(res, 200, verBorrador(url.searchParams.get('id')));
+    if (url.pathname === '/media' || url.pathname === '/mini') {
+      const f = rutaSegura(url.searchParams.get('r'));
+      if (!f || !clase(f) || !info(f).isFile()) throw fallo(404, 'No encuentro ese archivo.');
+      if (url.pathname === '/media') return enviarArchivo(req, res, f, MIME[path.extname(f).toLowerCase()], 'no-cache');
+      const m = await miniatura(f).catch(() => { throw fallo(404, 'Sin miniatura.'); });
+      return enviarArchivo(req, res, m, 'image/jpeg', 'max-age=3600');
+    }
+    throw fallo(404, 'No existe.');
+  } catch (e) {
+    if (!e.codigo) console.error(e);
+    if (!res.headersSent) json(res, e.codigo || 500, { error: e.codigo ? e.message : 'Error interno del panel.' });
+    else res.destroy();
+  }
+});
+
+const abrir = () => { if (process.argv.includes('--abrir')) sistema.abrirWeb(`http://localhost:${PUERTO}`); };
+servidor.on('error', (e) => {
+  if (e.code !== 'EADDRINUSE') throw e;
+  console.log(`El puerto ${PUERTO} ya está en uso: seguramente el panel ya está abierto.`);
+  abrir();
+});
+servidor.listen(PUERTO, '127.0.0.1', () => { console.log(`Panel del estudio: http://localhost:${PUERTO}\nCierra esta ventana para apagarlo.`); abrir(); });

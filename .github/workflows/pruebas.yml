@@ -1,0 +1,33 @@
+name: Pruebas
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  instalar-y-probar:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+      - name: Instalar en Windows
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: Instalar.bat -Si -SinAbrir
+      - name: Instalar en Mac y Linux
+        if: runner.os != 'Windows'
+        run: bash instalar.sh --si --sin-abrir
+      - name: Probar el panel con agentes simulados
+        run: node pruebas/panel.mjs
+      - name: Sacar un video de verdad
+        run: node pruebas/render.mjs
