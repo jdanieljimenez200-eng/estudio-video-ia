@@ -42,7 +42,7 @@ o `bash abrir-panel.sh` en Mac y Linux.
 | Función | Estado |
 |---|---|
 | Videos completos con Claude y Antigravity en Windows | Probado |
-| OpenCode | Probado con un modelo gratuito; cada modelo rinde distinto |
+| OpenCode | Probado en Windows con un modelo gratuito: guion, video de 6 s y copys. Cada modelo rinde distinto |
 | Codex | Conectado, sin probar todavía con una cuenta real |
 | Google Flow y voz de Google con tu Chrome | Experimental, solo con Claude o Antigravity |
 

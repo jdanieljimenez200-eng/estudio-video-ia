@@ -38,7 +38,7 @@ try {
   });
   await paso('sirve la pantalla y revisa el equipo', async () => {
     for (const u of ['/', '/app.js', '/estilo.css', '/guia.js', '/demo.js']) assert.equal((await fetch(B + u)).status, 200);
-    const l = await (await fetch(B + '/api/equipo')).json(); assert.equal(l[0].nombre, 'Node.js'); assert.ok(l.every((x) => x.ok || x.arreglo));
+    const l = await (await fetch(B + '/api/equipo')).json(); assert.ok(l.some((x) => x.nombre === 'Node.js')); assert.equal(l.some((x) => x.nombre === 'Carpeta del estudio'), process.platform === 'win32'); assert.ok(l.every((x) => x.ok || x.arreglo));
   });
   await paso('crea una marca y rechaza la repetida', async () => {
     assert.equal((await post('marca', { nombre: 'Demo', c1: '#112233' })).codigo, 200);
@@ -55,6 +55,10 @@ try {
   await paso('OpenCode sin modelo o con uno desconocido no empieza', async () => {
     const id = await pedir('Sin modelo');
     for (const m of [undefined, {}, { opencode: 'otro/raro' }, { opencode: '--auto' }]) assert.equal((await post('empezar', { id, motor: 'opencode', modelos: m })).codigo, 400);
+  });
+  await paso('si el agente olvida avisar, la petición igual pasa a “Te toca a ti”', async () => {
+    const id = await pedir('OLVIDA'); await post('empezar', { id, motor: 'opencode', modelos });
+    assert.equal(de(await libre(), id).estado, 'por-aprobar');
   });
   await paso('un fallo del proveedor se explica en la petición', async () => {
     const id = await pedir('FALLA'); await post('empezar', { id, motor: 'opencode', modelos });

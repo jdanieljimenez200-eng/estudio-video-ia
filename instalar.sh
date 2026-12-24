@@ -6,14 +6,14 @@ set -u
 cd "$(dirname "$0")" || exit 1
 SI=0; ABRIR=1
 for a in "$@"; do case "$a" in --si) SI=1 ;; --sin-abrir) ABRIR=0 ;; *) echo "No conozco la opción $a"; exit 1 ;; esac; done
-export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
 
 SISTEMA="$(uname -s)"; GESTOR=""
 if [ "$SISTEMA" = Darwin ]; then command -v brew >/dev/null 2>&1 && GESTOR=brew
 else for g in apt-get dnf pacman; do command -v "$g" >/dev/null 2>&1 && { GESTOR="$g"; break; }; done; fi
 
 hay_node() { command -v node >/dev/null 2>&1 && [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 22 ]; }
-python_bueno() { for p in python3 python3.13 python3.12 python3.11 python3.10; do command -v "$p" >/dev/null 2>&1 && "$p" -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null && { command -v "$p"; return 0; }; done; return 1; }
+python_bueno() { for p in python3.13 python3.12 python3.11 python3.10 python3; do command -v "$p" >/dev/null 2>&1 && "$p" -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null && { command -v "$p"; return 0; }; done; return 1; }
 hay_python() { python_bueno >/dev/null && { [ "$SISTEMA" = Darwin ] || "$(python_bueno)" -c 'import ensurepip' 2>/dev/null; }; }
 hay_ffmpeg() { command -v ffmpeg >/dev/null 2>&1 && command -v ffprobe >/dev/null 2>&1; }
 hay_git() { git --version >/dev/null 2>&1; }

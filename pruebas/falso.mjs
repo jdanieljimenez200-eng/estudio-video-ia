@@ -23,7 +23,7 @@ if (/copys\.md/.test(todo)) {
   if (/LENTO/.test(p.idea)) await espera(60000);
   if (/FALLA/.test(p.idea) && ia === 'opencode') { dice({ type: 'error', error: { name: 'ProviderError', data: { message: 'Sin saldo en el proveedor' } } }); process.exit(1); }
   if (/TOCA/.test(p.idea)) fs.writeFileSync('entrada/demo/crudo.txt', 'cambiado');
-  p.estado = 'por-aprobar';
+  p.estado = /OLVIDA/.test(p.idea) ? 'en-proceso' : 'por-aprobar';
   p.propuesta = p.fase === 'guion' ? 'guion' : 'prueba';
   p.notas.push({ de: ia, fecha: '2026-01-01T10:00', texto: `Hecho por ${ia} en ${p.fase}` });
   fs.writeFileSync(f, JSON.stringify(p));

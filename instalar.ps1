@@ -8,7 +8,8 @@ Set-Location -LiteralPath $PSScriptRoot
 
 function Update-Ruta {
   $extra = @([Environment]::GetEnvironmentVariable('Path', 'Machine'), [Environment]::GetEnvironmentVariable('Path', 'User'))
-  $env:Path = (@($env:Path) + $extra | Where-Object { $_ }) -join ';'
+  # Sin repetidas: una ruta de más de 8191 letras deja a la terminal sin encontrar ningún programa.
+  $env:Path = ((@($env:Path) + $extra) -join ';' -split ';' | Where-Object { $_ } | Select-Object -Unique) -join ';'
 }
 function Read-Salida([string]$Programa, [string[]]$Argumentos) {
   if (-not (Get-Command $Programa -ErrorAction SilentlyContinue)) { return '' }

@@ -571,7 +571,7 @@ function cerrarFase(id, fase, equipo, desde, usados) {
     return;
   }
   if (!['guion', 'prueba', 'preguntas'].includes(p.propuesta)) p.propuesta = fase === 'guion' ? 'guion' : fase === 'revision' || (fase === 'diseno' && hayPrueba) ? 'prueba' : 'preguntas';
-  if (equipo) p.estado = 'por-aprobar';
+  p.estado = 'por-aprobar'; // el agente ya terminó: aunque lo olvide, ahora le toca al usuario
   guardar(id, p);
 }
 
