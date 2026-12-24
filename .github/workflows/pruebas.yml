@@ -24,6 +24,14 @@ jobs:
         if: runner.os == 'Windows'
         shell: cmd
         run: Instalar.bat -Si -SinAbrir
+      # Una ventana nueva de Windows ya ve los programas recién instalados; los pasos de GitHub conservan la ruta vieja.
+      - name: Leer la ruta como en una ventana nueva
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $actual = $env:Path -split ';'
+          'Machine', 'User' | ForEach-Object { [Environment]::GetEnvironmentVariable('Path', $_) -split ';' } |
+            Where-Object { $_ -and $_ -notin $actual } | Select-Object -Unique | Out-File $env:GITHUB_PATH -Append -Encoding utf8
       - name: Instalar en Mac y Linux
         if: runner.os != 'Windows'
         run: bash instalar.sh --si --sin-abrir
