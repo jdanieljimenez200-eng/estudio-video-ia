@@ -25,6 +25,7 @@ if (/copys\.md/.test(todo)) {
   if (/TOCA/.test(p.idea)) fs.writeFileSync('entrada/demo/crudo.txt', 'cambiado');
   p.estado = /OLVIDA/.test(p.idea) ? 'en-proceso' : 'por-aprobar';
   p.propuesta = p.fase === 'guion' ? 'guion' : 'prueba';
+  p.sugerencias = ['Aprobado. Haz el final', 'cambios: todo', 7, `Idea de ${ia}`, 'x'.repeat(300), 'Tres', 'Cuatro'];
   p.notas.push({ de: ia, fecha: '2026-01-01T10:00', texto: `Hecho por ${ia} en ${p.fase}` });
   fs.writeFileSync(f, JSON.stringify(p));
   fin('ok');

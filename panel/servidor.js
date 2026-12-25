@@ -196,6 +196,8 @@ function leerVirales(slugs) {
   return out.sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
 }
 
+// Lo que la IA propone responder o pedir después. Nunca puede parecer una aprobación: esa solo la escribe el botón del usuario.
+const sugerenciasDe = (l) => (Array.isArray(l) ? l : []).map((s) => texto(s, 140).replace(/\s+/g, ' ')).filter((s) => s && !/^(aprobado|cambios)\b/i.test(s)).slice(0, 3);
 function leerPeticiones() {
   const out = [];
   for (const e of listar(PETICIONES)) {
@@ -203,7 +205,7 @@ function leerPeticiones() {
     const id = e.name.slice(0, -5);
     try {
       const p = JSON.parse(leer(path.join(PETICIONES, e.name)));
-      out.push({ ...p, id, estado: ESTADOS.includes(p.estado) ? p.estado : 'nueva', notas: Array.isArray(p.notas) ? p.notas : [], archivos: Array.isArray(p.archivos) ? p.archivos : [], externos: Array.isArray(p.externos) ? p.externos : [] });
+      out.push({ ...p, id, estado: ESTADOS.includes(p.estado) ? p.estado : 'nueva', notas: Array.isArray(p.notas) ? p.notas : [], archivos: Array.isArray(p.archivos) ? p.archivos : [], externos: Array.isArray(p.externos) ? p.externos : [], sugerencias: sugerenciasDe(p.sugerencias) });
     } catch { out.push({ id, estado: 'nueva', idea: 'No se pudo leer ' + e.name + ': el JSON está dañado.', notas: [], archivos: [], externos: [], rota: true }); }
   }
   return out.sort((a, b) => String(b.creada).localeCompare(String(a.creada)));
@@ -552,7 +554,7 @@ function preparar(id, equipo) {
   const p = JSON.parse(leer(archivoPeticion(id)));
   if (p.tipo === 'virales') return '';
   p.fase = faseDe(p);
-  delete p.propuesta;
+  delete p.propuesta; delete p.sugerencias;
   if (equipo) p.equipo = equipo; else delete p.equipo;
   guardar(id, p);
   return p.fase;
@@ -565,7 +567,7 @@ function cerrarFase(id, fase, equipo, desde, usados) {
   if (p.estado === 'lista') { p.propuesta = 'prueba'; return guardar(id, p); } // unos cambios posteriores vuelven a diseño
   const hayPrueba = mediosDe({ resultado: '', ...p }).some((m) => m.fecha >= desde && (m.tipo === 'video' || p.tipo === 'imagen'));
   if (equipo && fase === 'diseno' && p.propuesta !== 'preguntas' && hayPrueba) {
-    p.estado = 'en-proceso'; delete p.propuesta;
+    p.estado = 'en-proceso'; delete p.propuesta; delete p.sugerencias;
     guardar(id, p);
     cola.unshift({ id, motor: equipo.revision, equipo, modelos: usados, fase: 'revision' });
     return;
@@ -847,7 +849,7 @@ const acciones = {
     if (d.versiones) p.versiones = versionesDe(d.versiones);
     if (ESTADOS.includes(d.estado)) p.estado = d.estado;
     const nota = texto(d.nota, 3000);
-    if (nota) p.notas = [...(p.notas || []), { de: 'usuario', fecha: ahora(), texto: nota }];
+    if (nota) { p.notas = [...(p.notas || []), { de: 'usuario', fecha: ahora(), texto: nota }]; delete p.sugerencias; }
     p.actualizada = ahora();
     guardar(d.id, p);
     return { id: d.id };
@@ -963,7 +965,7 @@ function cuerpo(req) {
   });
 }
 
-const ESTATICOS = { '/estilo.css': 'text/css; charset=utf-8', '/app.js': 'text/javascript; charset=utf-8', '/guia.js': 'text/javascript; charset=utf-8', '/demo.js': 'text/javascript; charset=utf-8' };
+const ESTATICOS = { '/estilo.css': 'text/css; charset=utf-8', '/app.js': 'text/javascript; charset=utf-8', '/guia.js': 'text/javascript; charset=utf-8', '/demo.js': 'text/javascript; charset=utf-8', '/sugerencias.js': 'text/javascript; charset=utf-8' };
 const HOSTS = [`localhost:${PUERTO}`, `127.0.0.1:${PUERTO}`];
 const servidor = http.createServer(async (req, res) => {
   try {
@@ -983,7 +985,7 @@ const servidor = http.createServer(async (req, res) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') throw fallo(405, 'Método no permitido.');
     if (url.pathname === '/') return enviarArchivo(req, res, path.join(__dirname, 'index.html'), 'text/html; charset=utf-8', 'no-store');
     if (Object.hasOwn(ESTATICOS, url.pathname)) return enviarArchivo(req, res, path.join(__dirname, url.pathname.slice(1)), ESTATICOS[url.pathname], 'no-store');
-    if (url.pathname === '/api/guia') return json(res, 200, { edicion: leer(path.join(RAIZ, 'GUIA-EDICION.md')) });
+    if (url.pathname === '/api/guia') return json(res, 200, { edicion: leer(path.join(RAIZ, 'docs/GUIA-EDICION.md')) });
     if (url.pathname === '/api/consumo') return json(res, 200, await consumo(url.searchParams.has('ya')));
     if (url.pathname === '/api/equipo') return json(res, 200, await sistema.revisar());
     if (url.pathname === '/api/estado') return json(res, 200, estado());

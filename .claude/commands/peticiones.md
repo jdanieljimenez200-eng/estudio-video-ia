@@ -37,6 +37,10 @@ Edita el JSON (válido, UTF-8) en cada cambio de fase y actualiza `actualizada` 
 | Render final entregado y registrado | `lista` + `resultado` con la ruta `salida/...` |
 
 Junto con `por-aprobar` escribe `propuesta`: `guion`, `prueba` o `preguntas`, según lo que esperas que responda el usuario.
+Junto con `por-aprobar` o `lista` escribe también `sugerencias`: de 1 a 3 textos cortos (máximo 90 letras) que el panel enseña en gris
+en la caja de texto, como los escribiría el usuario. En `por-aprobar`, las respuestas o cambios más probables para **esta** propuesta
+("Cambia el inicio por la toma de la barra"). En `lista`, ideas para el siguiente video de la marca, sin inventar precios, fechas ni
+promociones. No escribas aprobaciones ("Aprobado", "Haz el final"): aprobar es solo del usuario, con su botón.
 No cambies `fase` ni `equipo`: los lleva el panel.
 
 Agrega notas al final de `notas`: `{ "de": "claude", "fecha": "AAAA-MM-DDTHH:MM", "texto": "..." }`
@@ -91,7 +95,7 @@ Nunca abras esas herramientas, ni inicies sesión, ni gastes créditos del usuar
 2. Voces en español (no gasta): `node herramientas/voces.mjs`. La voz de una marca no se usa en otra sin permiso.
 3. Genera todo en una sola llamada: `node .claude/skills/media-use/audio/scripts/heygen-tts.mjs guion.txt -o voz.wav --words voz.json
    --lang es-MX --voice <id> [--speed 1.05]`. Si dice que venció la sesión: `npx hyperframes auth refresh`, una vez.
-4. Comprueba con faster-whisper que dice lo aprobado y saca los tiempos de sus palabras antes de animar (`GUIA-VIDEO-EXPLICATIVO-3D.md`).
+4. Comprueba con faster-whisper que dice lo aprobado y saca los tiempos de sus palabras antes de animar (`docs/GUIA-VIDEO-EXPLICATIVO-3D.md`).
 5. Si HeyGen falla o se acabó el plan, no pagues, no pidas claves ni cambies de motor: usa `falta-material` con el texto (`herramienta`:
    `HeyGen`) y explícalo; di que puede elegir una herramienta gratis en "Editar" → Voz. No imites la voz de una persona real sin su permiso.
 

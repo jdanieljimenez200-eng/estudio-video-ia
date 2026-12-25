@@ -4,7 +4,8 @@
 param([switch]$Si, [switch]$SinAbrir)
 $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
-Set-Location -LiteralPath $PSScriptRoot
+$Raiz = Split-Path -Parent $PSScriptRoot
+Set-Location -LiteralPath $Raiz
 
 function Update-Ruta {
   $extra = @([Environment]::GetEnvironmentVariable('Path', 'Machine'), [Environment]::GetEnvironmentVariable('Path', 'User'))
@@ -44,9 +45,9 @@ function Install-Falta([string]$Nombre, [string]$Para, [string]$Id, [string]$Web
 
 Write-Host "`nEstudio de video con IA: instalación`n" -ForegroundColor Cyan
 # HyperFrames no puede crear proyectos en Windows si la ruta lleva tildes o eñes: Node se cierra al copiar carpetas.
-if ($PSScriptRoot -match '[^\x20-\x7E]') {
+if ($Raiz -match '[^\x20-\x7E]') {
   Write-Host "Esta carpeta tiene tildes, eñes u otros signos en su ruta, y así no se pueden crear videos:" -ForegroundColor Yellow
-  Write-Host "  $PSScriptRoot"
+  Write-Host "  $Raiz"
   Write-Host "Muévela a un lugar sin ellos, por ejemplo C:\estudio-video-ia, y vuelve a abrir Instalar.bat."
   exit 1
 }
@@ -62,4 +63,4 @@ $ErrorActionPreference = 'Continue'
 & node instalador\preparar.mjs (Get-Python)
 if ($LASTEXITCODE -ne 0) { exit 1 }
 Write-Host "`nPara volver otro día, abre 'Abrir panel.bat'." -ForegroundColor Cyan
-if (-not $SinAbrir) { Start-Process -FilePath (Join-Path $PSScriptRoot 'Abrir panel.bat') }
+if (-not $SinAbrir) { Start-Process -FilePath (Join-Path $Raiz 'Abrir panel.bat') }

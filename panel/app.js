@@ -158,6 +158,35 @@ document.addEventListener('pointermove', (e) => { const i = e.pointerType === 'm
 document.addEventListener('wheel', (e) => { const i = fotoDe(e); if (!i || !$('#lupa').matches(':popover-open')) return; e.preventDefault(); aumento = Math.min(8, Math.max(1.5, aumento * (e.deltaY < 0 ? 1.18 : 1 / 1.18))); moverLupa(i, e.clientX, e.clientY); }, { passive: false });
 document.addEventListener('pointerleave', quitarLupa); document.addEventListener('keydown', quitarLupa);
 
+// ---------- sugerencias en las cajas de texto ----------
+// Se ven en gris mientras la caja está vacía. Tab o → la escriben, ↑ ↓ cambian de sugerencia y Esc la quita. Nada se envía sin que el usuario la acepte.
+const enGris = new Map(); // id de la caja -> { l: sugerencias, i: la que se ve, normal: texto de ayuda de siempre }
+let sinSug = false;
+const sugVista = (c) => { const s = enGris.get(c.id); return s && !c.value ? s.l[s.i] : undefined; };
+function sugerir(c, l, normal) {
+  const antes = enGris.get(c.id), previa = antes?.l[antes.i]?.texto;
+  if (sinSug && c.id === 'spot-idea') l = [];
+  enGris.set(c.id, { l, i: Math.max(0, l.findIndex((x) => x.texto === previa)), normal }); // al refrescar se queda la que estaba viendo
+  pintarSug(c);
+}
+function pintarSug(c) {
+  const { l, i, normal } = enGris.get(c.id), pie = $(`[data-sugde="${c.id}"]`), otra = l.length > 1;
+  c.placeholder = l[i]?.texto || normal;
+  c.setAttribute('aria-description', l[i] ? `Sugerencia. Pulsa Tab para usarla${otra ? ', flecha abajo para ver otra' : ''}.` : '');
+  pie.hidden = !l[i];
+  const h = `<button type="button" data-usasug="${c.id}" title="Usar esta sugerencia" aria-label="Usar la sugerencia"><kbd>Tab</kbd><i>usar</i></button>${otra ? `<button type="button" data-otrasug="${c.id}" title="Ver otra sugerencia" aria-label="Ver otra sugerencia"><kbd>↓</kbd><i>otra</i></button>` : ''}`;
+  if (pie.dataset.h !== h) { pie.innerHTML = h; pie.dataset.h = h; }
+}
+function usarSug(c) { const s = sugVista(c); if (s) { c.value = s.texto; c.dispatchEvent(new Event('input', { bubbles: true })); } c.focus(); }
+function otraSug(c, n = 1) { const s = enGris.get(c.id); s.i = (s.i + n + s.l.length) % s.l.length; pintarSug(c); c.focus(); }
+document.addEventListener('keydown', (e) => {
+  const c = e.target;
+  if (!enGris.has(c.id) || !sugVista(c) || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.isComposing) return;
+  if (e.key === 'Tab' || e.key === 'ArrowRight') { e.preventDefault(); usarSug(c); }
+  else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); otraSug(c, e.key === 'ArrowDown' ? 1 : -1); }
+  else if (e.key === 'Escape' && c.id === 'spot-idea') { sinSug = true; sugerir(c, [], enGris.get(c.id).normal); }
+});
+
 // ---------- eliminar y vaciar (se puede deshacer: el servidor solo los aparta) ----------
 let quitado = null;
 const listas = () => deMarca(D.peticiones).filter((p) => p.estado === 'lista' && situacion(p.id) !== 'trabajando');
@@ -368,6 +397,7 @@ function pintarInicio() {
   const h = new Date().getHours(), ps = deMarca(D.peticiones), a = D.agente;
   $('#saludo').textContent = (h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches') + '. ¿Qué hacemos hoy?';
   pintarBienvenida();
+  sugerir($('#spot-idea'), SUGERENCIAS.inicio(D, filtro), 'Escribe la idea de tu próximo video');
   $('#vivo').innerHTML = a.actual ? `<button class="vivo" data-${a.actual.copys ? `copys="${esc(a.actual.copys)}"` : `peticion="${esc(a.actual.id)}"`}><i class="pto va"></i><div><b>${haciendo(a.actual)}${a.cola.length ? ` · ${a.cola.length} en cola` : ''}</b><span>${esc(a.actual.actividad)}</span></div></button>` : '';
   $('#tablero').innerHTML = COLUMNAS.map(([nom, color, estados, vacio]) => {
     const l = ps.filter((p) => estados.includes(p.estado === 'nueva' && situacion(p.id) === 'trabajando' ? 'en-proceso' : p.estado));
@@ -552,18 +582,23 @@ async function coloresDe(archivo) {
 }
 
 // ---------- guía ----------
-function mdSimple(md) {
+// Con nota=true es lo que escribe una IA en una petición: se respetan sus saltos de línea y también sus títulos principales.
+function mdSimple(md, nota = false) {
   const t = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/(^|\s)_([^_]+)_/g, '$1<i>$2</i>');
-  const out = []; let lista = '', tabla = [];
+  const out = []; let lista = '', tabla = [], bloque = null, seguido = false;
   const cierra = () => { if (lista) { out.push(`</${lista}>`); lista = ''; } if (tabla.length) { const [h, , ...f] = tabla; out.push(`<div class="tab"><table><tr>${h.map((c) => `<th>${t(c)}</th>`).join('')}</tr>${f.map((r) => `<tr>${r.map((c) => `<td>${t(c)}</td>`).join('')}</tr>`).join('')}</table></div>`); tabla = []; } };
   for (const l of md.split(/\r?\n/)) {
+    const sigue = seguido; seguido = false;
+    if (/^\s*```/.test(l)) { if (bloque) { out.push(`<pre>${esc(bloque.join('\n'))}</pre>`); bloque = null; } else { cierra(); bloque = []; } continue; }
+    if (bloque) { bloque.push(l); continue; }
     if (/^\|/.test(l)) { if (lista) cierra(); tabla.push(l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim())); continue; }
-    const li = l.match(/^(?:([-*])|\d+\.)\s+(.*)/), h = l.match(/^(#{1,4})\s+(.*)/);
-    if (li) { const tipo = li[1] ? 'ul' : 'ol'; if (lista !== tipo) { cierra(); out.push(`<${tipo}>`); lista = tipo; } out.push(`<li>${t(li[2])}</li>`); continue; }
-    if (lista && /^\s+\S/.test(l)) { out.push(out.pop().replace(/<\/li>$/, ' ' + t(l.trim()) + '</li>')); continue; }
+    const li = l.match(/^(?:([-*•])|(\d+)[.)])\s+(.*)/), h = l.match(/^(#{1,4})\s+(.*)/);
+    if (li) { const tipo = li[1] ? 'ul' : 'ol'; if (lista !== tipo) { cierra(); out.push(`<${tipo}>`); lista = tipo; } out.push(`<li${li[2] ? ` value="${Number(li[2])}"` : ''}>${t(li[3])}</li>`); continue; }
+    if (lista && /^\s+\S/.test(l)) { const sub = /^\s+[-*•]\s+(.*)/.exec(l); out.push(out.pop().slice(0, -5) + (sub ? '<br>– ' + t(sub[1]) : ' ' + t(l.trim())) + '</li>'); continue; }
     cierra();
-    if (h) { if (h[1].length > 1) out.push(`<h3>${t(h[2])}</h3>`); } else if (/^>/.test(l)) out.push(`<blockquote>${t(l.replace(/^>\s?/, ''))}</blockquote>`); else if (l.trim() && !/^-{3,}$/.test(l)) out.push(`<p>${t(l)}</p>`);
+    if (h) { if (nota || h[1].length > 1) out.push(`<h3>${t(h[2])}</h3>`); } else if (/^>/.test(l)) out.push(`<blockquote>${t(l.replace(/^>\s?/, ''))}</blockquote>`); else if (l.trim() && !/^-{3,}$/.test(l)) { seguido = nota; out.push(sigue ? out.pop().slice(0, -4) + '<br>' + t(l) + '</p>' : `<p>${t(l)}</p>`); }
   }
+  if (bloque) out.push(`<pre>${esc(bloque.join('\n'))}</pre>`);
   cierra();
   return out.join('').replace(/<\/blockquote><blockquote>/g, ' ');
 }
@@ -685,8 +720,9 @@ const soltarRevision = () => { const t = revisando.token; revisando = null; api(
 let medio = null; // prueba que se está viendo dentro de la petición
 const visorPeticion = (m) => m.tipo === 'video' ? `<div class="visor"><video controls playsinline preload="metadata" src="${esc(media(m.ruta))}" data-ruta="${esc(m.ruta)}"></video></div>` : `<div class="visor"><img src="${esc(media(m.ruta))}" alt="Imagen que acompaña a la propuesta">${BOTON_LUPA()}</div>`;
 const pasosEquipo = (p) => { if (!p.equipo || !p.fase) return ''; const n = p.estado === 'lista' ? 4 : FASES.findIndex(([k]) => k === p.fase); return `<ol class="equipo">${FASES.map(([k, t], i) => `<li class="${i < n ? 'ya' : i === n ? 'va' : ''}" ${i === n ? 'aria-current="step"' : ''}><b>${t}</b><small>${esc(NOMBRES[p.equipo[k === 'final' ? 'revision' : k]])}</small></li>`).join('')}</ol>`; };
-const notaHTML = (n) => `<div class="nota ${n.de === 'usuario' ? 'yo' : ''}"><b>${esc(NOMBRES[n.de] || n.de)} · ${esc(fecha(n.fecha))}</b>${esc(n.texto)}</div>`;
+const notaHTML = (n) => `<div class="nota ${n.de === 'usuario' ? 'yo' : ''}"><b>${esc(NOMBRES[n.de] || n.de)} · ${esc(fecha(n.fecha))}</b>${n.de === 'usuario' ? esc(n.texto) : `<div class="fmt">${mdSimple(n.texto, true)}</div>`}</div>`;
 const entregaDe = (p) => D.entregas.find((g) => g.versiones.some((v) => v.ruta === p.resultado));
+const NOTA_NORMAL = 'Comentarios, cambios o respuestas a sus preguntas';
 function verPeticion(id) {
   const p = D.peticiones.find((x) => x.id === id); if (!p) return;
   // Al redibujar se conserva el mismo reproductor, para no perder el punto donde iba.
@@ -706,10 +742,11 @@ function verPeticion(id) {
     ${p.externos.length ? `<div class="grupo" style="margin-top:16px"><h3>Material que tienes que generar</h3><p class="sua" style="margin-bottom:8px">Copia cada texto, genera el clip o la voz en la herramienta, descarga el archivo y súbelo aquí.${p.externos.some(conChrome) ? ' Donde veas “Generar con mi Chrome”, Claude o Antigravity pueden hacerlo por ti.' : ''}</p><div class="lista">${p.externos.map((x, i) => clipHTML(p, x, i)).join('')}</div></div>` : ''}
     ${s ? `<div class="vivo"><i class="pto va"></i><div><b>${s === 'cola' ? 'En cola' : haciendo(D.agente.actual)}</b><span>${esc(s === 'cola' ? 'Empieza cuando termine la petición actual.' : D.agente.actual.actividad)}</span></div></div>` : ''}
     ${p.estado === 'por-aprobar' && p.propuesta === 'prueba' && !s && p.tipo !== 'imagen' ? `<fieldset style="margin-top:18px"><legend>Versiones que quieres recibir ${ayuda('versiones')}</legend><div class="versiones">${eligeVersiones(p.versiones, id)}</div></fieldset>` : ''}
-    ${p.rota ? '' : `<label class="campo" style="margin-top:18px"><span>Tu respuesta</span><textarea id="nota" maxlength="3000" style="min-height:72px" placeholder="Comentarios, cambios o respuestas a sus preguntas"></textarea></label>
+    ${p.rota ? '' : `<label class="campo" style="margin-top:18px"><span>Tu respuesta</span><textarea id="nota" maxlength="3000" style="min-height:72px" placeholder="${NOTA_NORMAL}"></textarea><span class="sug" data-sugde="nota" hidden></span></label>
     <div class="fila">${principal}<button class="btn" data-nota="${esc(id)}">Solo guardar nota</button></div>
     <div class="fila"><label class="sua chico" style="display:flex;align-items:center;gap:8px">Estado <select id="estado" data-estado="${esc(id)}">${Object.entries(ESTADOS).map(([k, n]) => `<option value="${k}" ${k === p.estado ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <button class="btn llano" data-editar="${esc(id)}">Editar</button><button class="btn llano" data-archivar="${esc(id)}">Archivar</button></div>`}</div></div>`);
+  if ($('#nota')) sugerir($('#nota'), s ? [] : SUGERENCIAS.nota(p), NOTA_NORMAL);
   const nuevo = $('#dlg video');
   if (previo && nuevo && previo.dataset.ruta === nuevo.dataset.ruta) nuevo.replaceWith(previo);
   abierta = id; $('#dlg').scrollTop = alto;
@@ -815,7 +852,8 @@ function pintarSugerencias() {
   const tipo = $('#form').tipo?.value || 'crear';
   const sugs = SUGERENCIAS_TIPO[tipo];
   const caja = $('#c-sugerencias');
-  $('#f-idea').placeholder = PLACEHOLDERS_IDEA[tipo] || PLACEHOLDERS_IDEA.crear;
+  const marca = $('#f-marca').value;
+  sugerir($('#f-idea'), !marca ? [] : sugs ? sugs.map(([, texto]) => ({ texto })) : SUGERENCIAS.ideas(D, marca, tipo), PLACEHOLDERS_IDEA[tipo] || PLACEHOLDERS_IDEA.crear);
   caja.hidden = !sugs;
   if (!sugs) return;
   const actual = $('#f-idea').value;
@@ -856,7 +894,7 @@ $('#form').addEventListener('submit', async (e) => {
   $('#f-guardar').disabled = $('#f-ya').disabled = false;
   if (r) { $('#hoja').close(); $('#spot-idea').value = ''; avisar(id ? 'Cambios guardados.' : 'Petición guardada.'); if (ya) await empezar(r.id); }
 });
-$('#f-marca').addEventListener('change', () => { if (elegidos.length) avisar('Quité los archivos: eran de otra marca.'); elegidos = []; ajustarFuenteVideos(); pintarElegidos(); pintarVideosMarca(); pintarTema(); });
+$('#f-marca').addEventListener('change', () => { if (elegidos.length) avisar('Quité los archivos: eran de otra marca.'); elegidos = []; ajustarFuenteVideos(); pintarElegidos(); pintarAsistenteTipo(); pintarTema(); });
 $('#f-tipos').addEventListener('change', () => { ajustarFuenteVideos(); pintarAsistenteTipo(); });
 $('#f-idea').addEventListener('input', () => { if (!$('#c-sugerencias').hidden) pintarSugerencias(); });
 // Enter en un campo corto no debe arrancar un agente por accidente.
@@ -901,6 +939,7 @@ const ACCIONES = {
     pintarSugerencias();
     el.focus();
   },
+  usasug: (v) => usarSug($('#' + v)), otrasug: (v) => otraSug($('#' + v)),
   pedir: (v, d) => pedir({ marca: v || filtro, tipo: d.tipo }),
   usar: (v, d) => pedir({ marca: d.marca, tipo: /\.(mp4|mov|webm|m4v)$/i.test(v) ? 'editar' : 'crear', archivos: [v] }),
   cambios: (v, d) => pedir({ marca: d.marca, tipo: /\.(png|jpe?g|webp)$/i.test(v) ? 'imagen' : 'editar', formato: d.formato, archivos: [v], idea: 'Cambios: ' }),
@@ -950,7 +989,11 @@ document.addEventListener('submit', async (e) => {
   const f = e.target, d = f.dataset;
   if (f.id === 'form') return;
   e.preventDefault();
-  if (f.id === 'spot') pedir({ marca: filtro, idea: $('#spot-idea').value.trim() });
+  if (f.id === 'spot') {
+    // Sin escribir nada vale la sugerencia que se está viendo. Si es algo pendiente, se abre; si es una idea, pasa al formulario.
+    const c = $('#spot-idea'), v = c.value.trim() || sugVista(c)?.texto || '', s = enGris.get(c.id)?.l.find((x) => x.texto === v);
+    if (s?.hace) { c.value = ''; ACCIONES[s.hace](s.valor, s); } else pedir({ marca: s?.marca || filtro, idea: v });
+  }
   else if (f.id === 'alta-viral') { const marca = $('#v-marca').value, r = await api('viral', { marca, url: $('#v-url').value }); if (r) { $('#v-url').value = ''; verViral(r.id, marca); } }
   else if ('flow' in d) {
     const tope = Number(new FormData(f).get('tope')), id = d.flow;
@@ -1040,7 +1083,7 @@ $('#motor').addEventListener('change', (e) => { motor = e.target.value; localSto
 $('#filtro').addEventListener('change', (e) => { filtro = e.target.value; localStorage.setItem('panel-marca', filtro); limite = PAGINA; if (filtro) $('#v-marca').value = filtro; pintar(); });
 function ruta() {
   const [v, x = ''] = location.hash.slice(1).split('/'), igual = v === vista && v === 'guia' && $('#v-guia').childElementCount;
-  vista = Object.hasOwn(TITULOS, v) ? v : 'inicio'; detalle = x;
+  vista = Object.hasOwn(TITULOS, v) ? v : 'inicio'; detalle = x; sinSug = false;
   if (igual) return document.getElementById('g-' + x)?.scrollIntoView({ behavior: 'smooth' });
   limite = PAGINA; $('#buscar').value = ''; pintar(true); scrollTo(0, 0);
 }

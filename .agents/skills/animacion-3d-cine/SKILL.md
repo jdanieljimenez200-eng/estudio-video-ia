@@ -92,4 +92,4 @@ que planeaste. Un brinco que no puedes explicar es un error: en un proyecto era 
 | [scripts/hoja.py](./scripts/hoja.py) | En cada vuelta de revisión |
 | [scripts/volumen.py](./scripts/volumen.py) | Después del render de prueba |
 
-Método general de guion y voz: `GUIA-VIDEO-EXPLICATIVO-3D.md` en la raíz.
+Método general de guion y voz: `docs/GUIA-VIDEO-EXPLICATIVO-3D.md`.

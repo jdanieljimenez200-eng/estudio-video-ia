@@ -1,6 +1,7 @@
 # Instrucciones
 
 - [Tu primer video](#tu-primer-video)
+- [Sugerencias al escribir](#sugerencias-al-escribir)
 - [Elegir la IA](#elegir-la-ia)
 - [Cuánto cuesta](#cuánto-cuesta)
 - [Tus archivos y tu privacidad](#tus-archivos-y-tu-privacidad)
@@ -21,6 +22,18 @@
 Si quieres editar un video que ya grabaste, cópialo en `entrada/`, dentro de una carpeta con el nombre de tu marca, y elige “Editar un video”.
 
 El panel trae su propia sección **Guía**, con ejemplos de cómo pedir mejor.
+
+## Sugerencias al escribir
+
+Las cajas de texto vacías te proponen algo en gris: lo que tienes pendiente, ideas para tu marca, fechas cercanas o cambios para un guion.
+
+| Tecla | Qué hace |
+|---|---|
+| `Tab` | Escribe la sugerencia por ti. Nada se envía hasta que tú lo hagas |
+| `↓` y `↑` | Enseñan otra |
+| Escribir | La quita. Si borras todo, vuelve |
+
+En el celular, usa los botones “Usar” y “Otra”.
 
 ## Elegir la IA
 
@@ -68,6 +81,9 @@ con un video completo.
   algunos casos; el panel te avisa si detecta un cambio, pero no lo deshace. **Guarda siempre una copia de tus videos originales.**
 
 ## Actualizar
+
+Mira qué cambió en [Novedades](NOVEDADES.md). Para que GitHub te avise de cada versión, pulsa **Watch → Custom → Releases** en la página del
+proyecto.
 
 1. Cierra el panel.
 2. Descarga la versión nueva y descomprímela en **otra** carpeta.

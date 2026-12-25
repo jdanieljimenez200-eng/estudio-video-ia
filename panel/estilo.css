@@ -862,12 +862,24 @@ fieldset{border:0;margin:0;padding:0}legend{margin-bottom:7px}
 
 /* inicio */
 .foco{background:var(--glass-bg);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-borde);border-radius:var(--r-panel);box-shadow:var(--s1);padding:var(--esp-8)}
-.foco h2{font-size:var(--t-display);letter-spacing:-0.025em}
+.foco h2{font-size:var(--t-display);letter-spacing:-0.025em;font-kerning:none}/* la letra de Windows 11 deja un hueco en “hoy?” */
 .spot{display:flex;align-items:center;gap:10px;margin-top:20px;padding:8px 8px 8px 14px;border-radius:20px;background:var(--glass-bg-sutil);border:1px solid var(--linea2);box-shadow:inset 0 1px 2px rgba(0,0,0,0.06);transition:transform var(--t-rapido) var(--muelle),opacity var(--t-rapido) var(--muelle)}
 .spot svg{margin-left:4px;color:var(--acento-t)}
 .spot input{border:0;background:none;box-shadow:none!important;font-size:16.5px;min-height:44px;padding-left:4px}
 .spot:focus-within{background:var(--campo);box-shadow:0 0 0 4px var(--suave);border-color:var(--acento)}
+.spot input{text-overflow:ellipsis}
 .ata{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+/* sugerencia en gris: las teclas solo se ven mientras la caja está vacía */
+.sug{display:flex;align-items:center;gap:12px;flex:none}
+.spot .sug{gap:6px}
+.sug button{display:inline-flex;align-items:center;gap:6px;padding:0;border:0;background:none;color:var(--ink2);font-size:12.5px;font-weight:450;border-radius:9px;transition:transform var(--t-rapido) var(--muelle),opacity var(--t-rapido) var(--muelle)}
+.sug kbd{display:inline-grid;place-items:center;min-width:28px;min-height:27px;padding:2px 8px;border:1px solid var(--linea2);border-radius:8px;background:var(--glass-bg-elevado);box-shadow:0 1.5px 0 var(--linea2);font:620 12px/1 var(--fuente-texto)}
+.sug i{font-style:normal}
+.sug button:hover{color:var(--acento-t)}.sug button:hover kbd{border-color:var(--acento)}
+.sug button:active kbd{transform:translateY(1.5px);box-shadow:none}
+.spot .sug i,.sug[hidden],.spot:has(input:not(:placeholder-shown)) .sug{display:none}
+.campo>.sug{font-size:12.5px;font-weight:450;letter-spacing:0;color:var(--ink2)}
+.campo:has(textarea:not(:placeholder-shown))>.sug{visibility:hidden}
 .ata .btn{min-height:38px;padding:6px 15px 6px 12px;font-size:14px;font-weight:500}
 .vivo{display:flex;align-items:center;gap:14px;margin-top:18px;padding:15px 20px;border-radius:var(--r-tarjeta);background:var(--suave);border:1px solid color-mix(in srgb,var(--acento) 28%,transparent);width:100%;text-align:left;transition:transform var(--t-rapido) var(--muelle),opacity var(--t-rapido) var(--muelle)}
 button.vivo:hover{transform:translateY(-1.5px);box-shadow:var(--s-hover)}
@@ -1098,6 +1110,8 @@ dialog.angosto{width:min(640px,calc(100vw - 28px))}
 .cierra{float:right;margin:-6px -8px 4px 10px}
 .form{display:grid;gap:18px}.form .fila{margin-top:6px}
 .visor{background:#09090b;border-radius:18px;overflow:hidden;display:grid;place-items:center;align-self:start;box-shadow:0 12px 36px rgba(0,0,0,0.34),0 0 0 1px rgba(255,255,255,0.12)}.visor video,.visor img{max-height:74vh;width:100%;object-fit:contain}
+/* el marco se ajusta al video: sin franjas negras a los lados */
+.visor:has(>video){width:fit-content;max-width:100%;justify-self:center}.visor video{width:auto}
 .vers{display:inline-flex;flex-wrap:wrap;gap:4px;margin-top:12px;padding:3.5px;border-radius:14px;background:light-dark(rgba(118,118,128,0.12),rgba(118,118,128,0.24));border:1px solid var(--linea)}
 .vers .btn{min-height:32px;padding:4px 13px;font-size:13.5px;border-radius:10px;border:0;background:transparent;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;color:var(--ink2)}
 .vers .btn:hover{color:var(--ink);background:light-dark(rgba(255,255,255,0.5),rgba(255,255,255,0.08))}
@@ -1105,8 +1119,14 @@ dialog.angosto{width:min(640px,calc(100vw - 28px))}
 .idea{white-space:pre-wrap;overflow-wrap:anywhere;margin:14px 0;line-height:1.56}
 .nota{background:var(--glass-bg);border:1px solid var(--glass-borde);box-shadow:var(--s-sutil);border-radius:18px 18px 18px 5px;padding:12px 16px;margin:10px 48px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .nota.yo{background:var(--acento);border-color:transparent;color:var(--sobre);box-shadow:0 4px 14px color-mix(in srgb,var(--acento) 30%,transparent);border-radius:18px 18px 5px 18px;margin:10px 0 0 48px}
-.nota b{font-size:12.5px;opacity:0.82;margin-bottom:3px;display:block}
+.nota>b{font-size:12.5px;opacity:0.82;margin-bottom:3px;display:block}
 .sel{display:flex;gap:8px;flex-wrap:wrap}.sel img{width:48px;height:62px;object-fit:cover;border-radius:10px;background:var(--carta2);box-shadow:0 0 0 1px var(--linea),var(--s-sutil)}
+/* lo que escribe la IA, con sus tablas y listas */
+.fmt{white-space:normal;line-height:1.52}.fmt>*{margin:0}.fmt>*+*{margin-top:9px}
+.fmt h3{font-size:15px;letter-spacing:-0.01em}.fmt>*+h3{margin-top:16px}
+.fmt :is(ul,ol){padding-left:22px}.fmt li+li{margin-top:5px}
+.fmt table{font-size:13.5px;overflow-wrap:break-word}.fmt :is(th,td){padding:9px 13px}.fmt :is(th,td):first-child{white-space:nowrap}.fmt th{position:static;backdrop-filter:none;-webkit-backdrop-filter:none;background:none}
+:is(.fmt,.texto) pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 var(--fuente-mono);background:var(--glass-bg-sutil);border:1px solid var(--linea);border-radius:12px;padding:12px 14px}
 .ext{display:grid;grid-template-columns:minmax(0,1fr) 190px;gap:16px;align-items:start}.ext pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13.5px/1.48 var(--fuente-texto);background:var(--glass-bg-sutil);border:1px solid var(--linea);border-radius:12px;padding:12px 14px;margin:8px 0 0;max-height:190px;overflow:auto}
 .ext img{height:104px;width:100%;object-fit:cover;border-radius:12px;box-shadow:0 0 0 1px var(--linea)}
 .avance{display:flex;gap:6px;margin:6px 0 22px}.avance i{flex:1;height:5px;border-radius:9px;background:var(--linea2);transition:transform var(--t-medio) var(--muelle),opacity var(--t-medio) var(--muelle)}.avance i.si{background:var(--acento);box-shadow:0 0 10px color-mix(in srgb,var(--acento) 42%,transparent)}
@@ -1252,6 +1272,12 @@ dialog.angosto{width:min(640px,calc(100vw - 28px))}
   .dlg{padding:20px 18px}
   .foco,.texto{padding:22px 20px}
   .nota,.nota.yo{margin-inline:0}
+  .fmt table{min-width:560px}
+  /* la frase completa arriba y los botones debajo, como en un chat */
+  .spot{flex-wrap:wrap;padding:8px 10px 10px 12px}
+  .spot input{flex:1 0 calc(100% - 48px);width:auto}
+  .spot .sug{gap:12px}.spot .sug i{display:inline}
+  .spot .btn{margin-left:auto}
   .seg.tipos{grid-auto-flow:row;grid-template-columns:1fr 1fr}
 }
 /* ==========================================================================
@@ -1419,7 +1445,10 @@ body:not(:has(#ui-colapso:checked)) .motor.en-equipo #b-modelo{display:block;max
 .visor:has(.b-lupa[aria-pressed=true]) img{cursor:none}
 .b-lupa{justify-self:end;margin:8px 10px;display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 13px 0 10px;border:1px solid rgba(255,255,255,.22);border-radius:99px;background:rgba(20,20,22,.72);color:#fff;font-size:13px;font-weight:560;opacity:.75}
 .b-lupa .i{width:17px;height:17px}.b-lupa:hover,.b-lupa:focus-visible{opacity:1}.b-lupa[aria-pressed=true]{background:var(--acento);color:var(--sobre);opacity:1}
-@media(hover:none){.b-lupa{display:none}}
+@media(hover:none){.b-lupa{display:none}
+  /* en pantallas táctiles no hay teclado: las palabras son los botones */
+  .sug kbd{display:none}.spot .sug i,.sug i{display:inline-block;padding:7px 14px;border:1px solid var(--linea2);border-radius:var(--r-pildora);background:var(--glass-bg-elevado);font-weight:560}
+  .sug i::first-letter{text-transform:uppercase}}
 #lupa{position:fixed;inset:0 auto auto 0;margin:0;padding:0;width:230px;height:230px;border:3px solid #fff;border-radius:50%;background:#09090b no-repeat;background-origin:border-box;pointer-events:none;box-shadow:0 12px 36px rgba(0,0,0,.5),0 0 0 1px rgba(0,0,0,.35)}
 
 /* generar con Chrome: requisitos de cada agente */

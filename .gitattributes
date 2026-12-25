@@ -4,3 +4,5 @@
 *.sh text eol=lf
 *.png binary
 *.jpg binary
+*.webp binary
+*.mp4 binary

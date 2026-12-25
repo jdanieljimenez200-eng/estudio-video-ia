@@ -27,7 +27,7 @@ const venv = path.join(RAIZ, '.venv'), py = path.join(venv, WIN ? 'Scripts/pytho
 const sirve = () => spawnSync(py, ['-m', 'pip', '--version'], { stdio: 'ignore' }).status === 0;
 if (sirve()) console.log(`\n[${++n}/6] Python del estudio: ya estaba.`);
 else paso('Creando un Python solo para el estudio', PY, ['-m', 'venv', '--clear', venv], WIN ? 'Reinstala Python desde python.org.' : 'En Ubuntu o Debian falta el paquete python3-venv: sudo apt install python3-venv');
-paso('Instalando las librerías de Python', py, ['-m', 'pip', 'install', '--disable-pip-version-check', '-q', '-r', 'requisitos.txt'], RED + ' Si el error habla de una versión, instala Python 3.12 o 3.13.');
+paso('Instalando las librerías de Python', py, ['-m', 'pip', 'install', '--disable-pip-version-check', '-q', '-r', 'instalador/requisitos.txt'], RED + ' Si el error habla de una versión, instala Python 3.12 o 3.13.');
 
 paso('Descargando las guías que usa la IA para hacer videos', 'npx', ['--yes', 'skills@1', 'add', `heygen-com/hyperframes#v${HYPERFRAMES}`, '-p', '-a', 'claude-code', '--copy', '-y', '-s', WIN ? '"*"' : '*'], RED + ' Hace falta Git: https://git-scm.com');
 if (!fs.existsSync(path.join(RAIZ, '.claude', 'skills', 'hyperframes', 'SKILL.md'))) { console.error('Las guías no quedaron instaladas. Vuelve a ejecutar el instalador.'); process.exit(1); }

@@ -93,10 +93,10 @@ que encajen y ofrécelas.
 - Las referencias de una marca nunca se usan para otra.
 
 ### 6c. Calidad y técnica
-- Antes de proponer o construir un video, aplica `TECNICAS-AVANZADAS.md` (contención, transiciones
+- Antes de proponer o construir un video, aplica `docs/TECNICAS-AVANZADAS.md` (contención, transiciones
   por objeto, ritmo al beat, lista negra de efectos). La ficha de la marca manda si hay conflicto.
 - En el paso b) muestra, junto al guion, el mapa de ritmo (qué pasa en cada beat) cuando haya música.
-- Para explicativos 3D tipo "N impactos/causas" (sin video real), sigue `GUIA-VIDEO-EXPLICATIVO-3D.md`: guion con
+- Para explicativos 3D tipo "N impactos/causas" (sin video real), sigue `docs/GUIA-VIDEO-EXPLICATIVO-3D.md`: guion con
   fórmula fija, voz definitiva antes de animar y tiempos calculados desde la voz.
 - En el paso d), además de `check` y `snapshot`, corre
   `python herramientas/qa_video.py <video> --cortes <tiempos de cortes intencionales>` sobre el render

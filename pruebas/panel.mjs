@@ -4,12 +4,13 @@ import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const T = fs.mkdtempSync(path.join(os.tmpdir(), 'estudio prueba ñ '));
 const PUERTO = 4490 + (process.pid % 400), B = `http://127.0.0.1:${PUERTO}`;
-for (const c of ['panel', '.claude/commands', 'marcas/_plantilla-marca', 'CLAUDE.md', 'AGENTS.md', 'GUIA-EDICION.md']) fs.cpSync(path.join(RAIZ, c), path.join(T, c), { recursive: true, filter: (f) => !/[\\/]panel[\\/](cache|registros)/.test(f) });
+for (const c of ['panel', '.claude/commands', 'marcas/_plantilla-marca', 'CLAUDE.md', 'AGENTS.md', 'docs/GUIA-EDICION.md']) fs.cpSync(path.join(RAIZ, c), path.join(T, c), { recursive: true, filter: (f) => !/[\\/]panel[\\/](cache|registros)/.test(f) });
 fs.mkdirSync(path.join(T, 'entrada', 'demo'), { recursive: true });
 fs.writeFileSync(path.join(T, 'entrada', 'demo', 'crudo.txt'), 'original');
 
@@ -37,7 +38,7 @@ try {
     assert.deepEqual(s.agente.motores[3].modelos.map((m) => m.id), ['demo/modelo-uno', 'ollama/local:7b']);
   });
   await paso('sirve la pantalla y revisa el equipo', async () => {
-    for (const u of ['/', '/app.js', '/estilo.css', '/guia.js', '/demo.js']) assert.equal((await fetch(B + u)).status, 200);
+    for (const u of ['/', '/app.js', '/estilo.css', '/guia.js', '/demo.js', '/sugerencias.js']) assert.equal((await fetch(B + u)).status, 200);
     const l = await (await fetch(B + '/api/equipo')).json(); assert.ok(l.some((x) => x.nombre === 'Node.js')); assert.equal(l.some((x) => x.nombre === 'Carpeta del estudio'), process.platform === 'win32'); assert.ok(l.every((x) => x.ok || x.arreglo));
   });
   await paso('crea una marca y rechaza la repetida', async () => {
@@ -47,6 +48,18 @@ try {
   for (const ia of ['claude', 'codex', 'antigravity', 'opencode']) await paso('trabaja con ' + ia, async () => {
     const id = await pedir('Video ' + ia); assert.equal((await post('empezar', { id, motor: ia, modelos })).codigo, 200);
     const x = de(await libre(), id); assert.equal(x.estado, 'por-aprobar'); assert.equal(x.notas.at(-1).de, ia);
+  });
+  await paso('las sugerencias de la IA llegan limpias y se van al responder', async () => {
+    const id = await pedir('Con sugerencias'); await post('empezar', { id, motor: 'claude' });
+    const l = de(await libre(), id).sugerencias; assert.equal(l.length, 3); assert.equal(l[0], 'Idea de claude'); assert.ok(l.every((x) => x.length <= 140 && !/^(aprobado|cambios)/i.test(x)));
+    await post('cambiar', { id, nota: 'Otra cosa' }); assert.deepEqual(de(await estado(), id).sugerencias, []);
+  });
+  await paso('la barra sugiere lo pendiente, lo de la fecha y nunca una aprobación', async () => {
+    const S = createRequire(import.meta.url)('../panel/sugerencias.js'), s = await estado(), dia = new Date(2026, 11, 26);
+    const l = S.inicio(s, '', dia); assert.equal(l[0].hace, 'peticion'); assert.match(l[0].texto, /^(Ver la prueba|Revisar el guion) de “/); assert.ok(l.some((x) => x.texto === 'Un mensaje de Año Nuevo de Demo'));
+    for (const p of s.peticiones) for (const e of ['por-aprobar', 'falta-material', 'lista']) for (const pr of ['guion', 'prueba', 'preguntas', undefined]) for (const x of S.nota({ ...p, sugerencias: [], estado: e, propuesta: pr })) assert.ok(x.texto && !/aprob/i.test(x.texto));
+    assert.deepEqual(S.inicio({ ...s, marcas: [], peticiones: [], entregas: [], material: [], virales: [] }, '', dia), []);
+    assert.equal(S.ideas(s, 'demo', 'imagen', dia)[0].tipo, 'imagen'); assert.deepEqual(S.ideas(s, 'no-existe'), []);
   });
   await paso('OpenCode recibe su modelo y entrada/ bloqueada', async () => {
     const o = ordenes().find((x) => x.ia === 'opencode'), r = JSON.parse(o.permisos).permission.edit;

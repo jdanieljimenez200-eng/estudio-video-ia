@@ -1,58 +1,145 @@
-# Estudio de video con IA
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/portada-oscuro.webp"><img src="docs/img/portada-claro.webp" alt="Escribe la idea, aprueba el guion y recibe el video. A la derecha, tres reels de muestra en movimiento: una cafetería, un taller de bicis y una marca de velas." width="100%"></picture>
 
-Haz videos para tus marcas desde un panel en tu propia computadora, con la IA que ya tengas. Tú escribes la idea y apruebas el
-guion; la IA construye el video, te enseña una prueba y entrega el final.
+<h1 align="center">Estudio de video con IA</h1>
 
-![Pantalla de inicio del panel](docs/inicio.jpg)
+<p align="center">
+Un panel en tu computadora para pedirle videos a la IA que ya usas.<br>
+Gratis, en español y con la identidad de cada una de tus marcas.
+</p>
 
-- **Varias marcas sin mezclarse.** Cada una con su logo, colores, fuentes, música y tono.
-- **Nada se construye sin tu aprobación.** Primero el guion, luego una prueba, al final el video.
-- **La IA que prefieras.** Claude, Codex, Antigravity o casi cualquier otra con OpenCode, también modelos de tu computadora.
-- **Todo se queda en tu equipo.** Tus videos y marcas no se suben a este proyecto. La IA que elijas sí recibe lo que necesita para trabajar.
-- **Copys con hashtags** para Instagram, TikTok, Facebook y YouTube.
+<p align="center">
+<a href="https://github.com/jdanieljimenez200-eng/estudio-video-ia/archive/refs/heads/main.zip"><img src="docs/img/boton-descargar.webp" alt="Descargar gratis" height="46"></a>&nbsp;
+<a href="docs/INSTRUCCIONES.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/boton-guia-oscuro.webp"><img src="docs/img/boton-guia-claro.webp" alt="Instrucciones" height="46"></picture></a>&nbsp;
+<a href="docs/NOVEDADES.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/boton-novedades-oscuro.webp"><img src="docs/img/boton-novedades-claro.webp" alt="Novedades" height="46"></picture></a>
+</p>
 
-El programa es gratis. La IA que uses puede tener costo: mira [cuánto cuesta](INSTRUCCIONES.md#cuánto-cuesta).
+<p align="center">
+<a href="https://github.com/jdanieljimenez200-eng/estudio-video-ia/releases"><img src="https://img.shields.io/github/v/release/jdanieljimenez200-eng/estudio-video-ia?label=versi%C3%B3n&color=007aff" alt="Última versión"></a>
+<a href="https://github.com/jdanieljimenez200-eng/estudio-video-ia/actions/workflows/pruebas.yml"><img src="https://github.com/jdanieljimenez200-eng/estudio-video-ia/actions/workflows/pruebas.yml/badge.svg" alt="Pruebas automáticas"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/licencia-GPL--3.0-6e6e73" alt="Licencia GPL-3.0"></a>
+</p>
 
-## Instalar
+**Se usa de verdad.** Con este método ya se han terminado más de 50 videos para marcas reales, contando versiones. El proyecto sigue
+creciendo: [mira qué viene](#qué-viene).
 
-1. **Descarga** este proyecto con el botón verde **Code → Download ZIP** y descomprímelo. En Windows usa una ruta sin tildes ni ñ, por
-   ejemplo `C:\estudio-video-ia`.
-2. **Instala:**
-   - Windows: doble clic en `Instalar.bat`. Si Windows muestra un aviso azul, pulsa “Más información” y luego “Ejecutar de todas formas”.
-   - Mac o Linux: abre la Terminal en la carpeta y escribe `bash instalar.sh`.
-3. **Sigue los tres pasos** que aparecen en el panel: elige tu IA, crea tu marca y pide tu primer video.
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/panel-oscuro.webp"><img src="docs/img/panel-claro.webp" alt="Pantalla de inicio del panel: una barra para escribir la idea, con una sugerencia en gris, y las peticiones ordenadas en Nuevas, En proceso, Te toca a ti y Listas." width="100%"></picture>
 
-El instalador revisa qué falta y pregunta antes de instalar cada programa. Para abrir el panel otro día usa `Abrir panel.bat` en Windows
-o `bash abrir-panel.sh` en Mac y Linux.
+<p align="center"><sub>Café Aurora, Norte Bici y Lumbre son marcas inventadas para enseñar el estudio.<br>Sus videos los hizo Claude con las mismas herramientas que instalas aquí.</sub></p>
 
-¿Dudas o errores? Lee las [instrucciones completas](INSTRUCCIONES.md).
+## Cómo funciona
 
-## Qué necesitas
+<table>
+<tr>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/paso1-oscuro.webp"><img src="docs/img/paso1-claro.webp" alt="Barra del panel con la sugerencia «Un mensaje de Año Nuevo de Lumbre» en gris y la tecla Tab al lado."></picture><br><b>1. Escribe la idea</b><br>¿Te quedaste en blanco? El panel te sugiere en gris y <kbd>Tab</kbd> lo escribe por ti.</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/paso2-oscuro.webp"><img src="docs/img/paso2-claro.webp" alt="Guion en una tabla, con tiempo, imagen, texto y sonido de cada escena."></picture><br><b>2. Aprueba el guion</b><br>Ves cada escena antes de que se construya nada. Si algo no te gusta, pides el cambio.</td>
+</tr>
+<tr>
+<td valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/paso3-oscuro.webp"><img src="docs/img/paso3-claro.webp" alt="Video de prueba del taller de bicis junto a la nota de la IA y las versiones para elegir."></picture><br><b>3. Mira la prueba</b><br>Llega el video para revisar. Elige si quieres también 4K, sin música o ligero para WhatsApp.</td>
+<td valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/paso4-oscuro.webp"><img src="docs/img/paso4-claro.webp" alt="Textos con hashtags para Instagram, TikTok y Facebook, con botón para copiar."></picture><br><b>4. Publica</b><br>Recibes el video final y los textos con hashtags de cada red, listos para copiar.</td>
+</tr>
+</table>
 
-| | |
+## Cada marca con sus colores
+
+<img src="docs/img/marcas.webp" alt="El mismo panel con los colores de tres marcas: café, verde lima y ámbar." width="100%">
+
+Elige una marca y el panel cambia con ella. Su logo, letras, música y tono nunca se mezclan con los de otra.
+
+## Qué puedes pedirle
+
+| Tipo | Qué recibes |
+|---|---|
+| **Video desde cero** | Reels, historias, anuncios o videos horizontales con animación, tus fotos y tu logo |
+| **Editar un video** | Quita silencios, pone subtítulos y aplica el estilo de tu marca a algo que ya grabaste |
+| **Sacar shorts** | Los mejores momentos de un video largo, en vertical |
+| **Post de imagen** | Una foto fija para publicar |
+| **Buscar tendencias** | Videos que están funcionando en tu tema, con su enlace y por qué funcionan |
+| **Copys** | Textos con hashtags para Instagram, TikTok, Facebook y YouTube |
+
+## Con la IA que ya tengas
+
+| IA | Cómo está hoy |
+|---|---|
+| **Claude** | Probado en Windows con videos completos |
+| **Antigravity** | Probado en Windows con videos completos |
+| **OpenCode** (OpenRouter, DeepSeek, Ollama, LM Studio…) | Probado en Windows con un modelo gratuito: guion, video de 6 s y copys. Cada modelo rinde distinto |
+| **Codex** | Conectado. Falta probarlo con una cuenta real |
+| **Google Flow y voz de Google** | Experimental, con Claude o Antigravity y tu Chrome |
+
+También trabajan **en equipo**: una escribe el guion, otra diseña y otra revisa.
+
+## Instálalo en 3 pasos
+
+1. **[Descarga el proyecto](https://github.com/jdanieljimenez200-eng/estudio-video-ia/archive/refs/heads/main.zip)** y descomprímelo. En
+   Windows usa una ruta sin tildes ni ñ, por ejemplo `C:\estudio-video-ia`.
+2. **Instala.** En Windows, doble clic en `Instalar.bat`. En Mac o Linux, abre la Terminal en la carpeta y escribe `bash instalar.sh`.
+3. **Sigue los tres pasos del panel:** elige tu IA, crea tu marca y pide tu primer video.
+
+El instalador revisa qué falta y pregunta antes de instalar cada programa. Otro día, abre el panel con `Abrir panel.bat` en Windows o
+`bash abrir-panel.sh` en Mac y Linux.
+
+| Qué necesitas | Detalle |
 |---|---|
 | Sistema | Windows 10 u 11. Mac y Linux son **experimentales**: la instalación y el video se prueban automáticamente, pero nadie ha revisado el uso diario |
-| Memoria | 8 GB como mínimo, 16 GB recomendados |
-| Espacio | Unos 2 GB, más tus videos |
+| Memoria y espacio | 8 GB de memoria, mejor 16, y unos 2 GB libres además de tus videos |
 | Una IA | Cuenta de Claude, ChatGPT (Codex) o Antigravity, o cualquier proveedor de OpenCode |
 | Programas | Node.js 22, Python 3.10, FFmpeg y Git. El instalador te ayuda con ellos |
 
-## Qué está probado
+## Qué viene
 
-| Función | Estado |
-|---|---|
-| Videos completos con Claude y Antigravity en Windows | Probado |
-| OpenCode | Probado en Windows con un modelo gratuito: guion, video de 6 s y copys. Cada modelo rinde distinto |
-| Codex | Conectado, sin probar todavía con una cuenta real |
-| Google Flow y voz de Google con tu Chrome | Experimental, solo con Claude o Antigravity |
+Habrá actualizaciones. En la **1.1** estamos preparando:
+
+- **Escenas 3D con Blender**, convertidas en video con FFmpeg: productos que giran, logos con volumen y cámaras que vuelan.
+- **Sonido profesional:** efectos en el cuadro exacto, la voz siempre por delante de la música y volumen parejo.
+
+Después siguen un botón para actualizar, Codex con cuenta real y el uso diario en Mac y Linux. Está todo en
+[Novedades](docs/NOVEDADES.md). Para recibir un aviso con cada versión, pulsa **Watch → Custom → Releases** arriba en esta página.
+
+## Preguntas frecuentes
+
+<details>
+<summary><b>¿De verdad es gratis?</b></summary>
+<br>
+El estudio sí, sin cuentas ni suscripciones. La IA que uses gasta de tu plan o de tu saldo, y algunas voces y Google Flow también
+pueden tener costo. <a href="docs/INSTRUCCIONES.md#cuánto-cuesta">Aquí está el detalle</a>.
+</details>
+
+<details>
+<summary><b>¿Necesito saber programar?</b></summary>
+<br>
+No. Todo se pide y se aprueba desde el panel. Solo para conectar algunas IAs hay que copiar uno o dos comandos, y el panel te los da.
+</details>
+
+<details>
+<summary><b>¿Dónde quedan mis videos y mis marcas?</b></summary>
+<br>
+En tu computadora. Nada se sube a este proyecto. La IA que elijas sí recibe los textos, imágenes y datos que necesita para trabajar, y
+algunos modelos gratuitos pueden guardarlos: no los uses con datos privados de tus clientes.
+</details>
+
+<details>
+<summary><b>¿Puedo usarlo para mi negocio o para clientes?</b></summary>
+<br>
+Sí. Los videos que hagas son tuyos. Usa música, fotos y fuentes para las que tengas permiso.
+</details>
+
+<details>
+<summary><b>Windows me muestra un aviso azul al instalar</b></summary>
+<br>
+Sale con los programas que se descargan de internet y no están firmados. Pulsa “Más información” y luego “Ejecutar de todas formas”. Si
+prefieres revisarlo antes, <code>Instalar.bat</code> se abre con el Bloc de notas.
+</details>
+
+¿Otra duda? Lee las [instrucciones completas](docs/INSTRUCCIONES.md) o [pregunta aquí](https://github.com/jdanieljimenez200-eng/estudio-video-ia/issues/new).
 
 ## Licencia
 
-[GPL-3.0](LICENSE): puedes usarlo gratis, también en tu negocio, y modificarlo. Si distribuyes una versión modificada, debes compartir
-su código con la misma licencia. Los videos que hagas son tuyos. Proyectos de terceros en [CREDITOS.md](CREDITOS.md).
+[GPL-3.0](LICENSE): puedes usarlo gratis, también en tu negocio, y modificarlo. Si distribuyes una versión modificada, comparte su código
+con la misma licencia. Los videos se construyen con [HyperFrames](https://github.com/heygen-com/hyperframes); el resto de proyectos de
+terceros está en [Créditos](docs/CREDITOS.md).
 
 ---
 
-**English:** a local, Spanish-language video studio. You write an idea and approve the script; the AI you already use (Claude, Codex,
-Antigravity, or almost any other through OpenCode) builds the video with [HyperFrames](https://github.com/heygen-com/hyperframes).
-Run `Instalar.bat` on Windows or `bash instalar.sh` on macOS/Linux (experimental).
+<sub><b>English.</b> A free, local, Spanish-language video studio. You write an idea and approve the script; the AI you already use
+(Claude, Codex, Antigravity, or almost any other through OpenCode) builds the video with HyperFrames, on brand, and writes the social
+copy. Run <code>Instalar.bat</code> on Windows or <code>bash instalar.sh</code> on macOS/Linux (experimental).</sub>

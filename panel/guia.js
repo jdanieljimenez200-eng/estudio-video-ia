@@ -9,6 +9,16 @@ const GUIA = [
 </ol>
 <p>Nada se construye ni se entrega sin que tú lo apruebes.</p>` },
 
+{ id: 'sugerencias', titulo: 'Sugerencias al escribir', html: `
+<p>Cuando una caja de texto está vacía, el panel te propone en gris qué poner. En Inicio puede ser algo pendiente, como revisar un guion o escribir los copys de tu último video, o una idea para tu marca. En una petición, una respuesta para el guion o la prueba.</p>
+<div class="tab"><table><tr><th>Tecla</th><th>Qué hace</th></tr>
+<tr><td><b>Tab</b> o <b>→</b></td><td>Escribe la sugerencia en la caja, para que la cambies a tu gusto</td></tr>
+<tr><td><b>↓</b> y <b>↑</b></td><td>Enseñan otra</td></tr>
+<tr><td><b>Enter</b></td><td>En Inicio, abre lo que dice la sugerencia</td></tr>
+<tr><td><b>Esc</b></td><td>En Inicio, la quita</td></tr></table></div>
+<p>También puedes pulsar las teclas dibujadas con el mouse. Si empiezas a escribir, la sugerencia desaparece. Nunca se envía ni se aprueba nada solo.</p>
+<p>No hacen consultas aparte a la IA: salen de lo que ya hay en tu panel y de lo que la IA deja anotado al terminar cada paso.</p>` },
+
 { id: 'pedir', titulo: 'Cómo pedir bien', html: `
 <p>Una buena petición responde cinco cosas: para quién es, qué quieres lograr, el mensaje principal, qué debe aparecer y qué no quieres.</p>
 <div class="tab"><table><tr><th>En vez de</th><th>Escribe</th></tr>
@@ -110,11 +120,12 @@ const GUIA = [
 <p>En la carpeta <code>material-externo</code>, separados por marca. También puedes subir clips sin una petición: entra en Material y elige la marca arriba.</p>` },
 
 { id: 'agentes', titulo: 'Con quién trabajar', html: `
-<p>Abajo a la izquierda eliges qué agente hace el trabajo. Los tres siguen las mismas reglas y puedes cambiar a mitad de una petición: cada nota dice quién la escribió.</p>
+<p>Abajo a la izquierda eliges qué agente hace el trabajo. Todos siguen las mismas reglas y puedes cambiar a mitad de una petición: cada nota dice quién la escribió.</p>
 <div class="tab"><table><tr><th>Agente</th><th>Qué necesita</th></tr>
 <tr><td>Claude</td><td>Claude Code instalado y con sesión iniciada</td></tr>
 <tr><td>Antigravity</td><td>Antigravity CLI instalado y con sesión iniciada</td></tr>
-<tr><td>Codex</td><td>La app de Codex y sesión con tu cuenta de ChatGPT. Aún no se ha probado haciendo un video completo</td></tr></table></div>
+<tr><td>Codex</td><td>La app de Codex y sesión con tu cuenta de ChatGPT. Aún no se ha probado haciendo un video completo</td></tr>
+<tr><td>OpenCode</td><td>OpenCode instalado y un modelo elegido. Mira “Usar cualquier otra IA”</td></tr></table></div>
 <p>Cada uno gasta del plan de su propia cuenta, solo cuando pulsas un botón que lo pone a trabajar. Construir un video gasta bastante más que un guion.</p>
 <p>Trabajan con revisión automática de permisos. Si algo se bloquea, no lo fuerzan: te lo explican en la petición.</p>` },
 
@@ -134,7 +145,7 @@ const GUIA = [
 <ul><li><b>Escribirla:</b> ponle nombre, di cuándo usarla y explica los pasos.</li>
 <li><b>Traerla de GitHub:</b> pega el enlace del repositorio y pulsa “Revisar”. Verás las skills que trae, sus instrucciones y avisos si incluye programas. Eliges cuáles instalar.</li></ul>
 <blockquote>Una skill de otra persona le da órdenes a tus agentes en tu PC. Lee lo que hace e instala solo las de gente en la que confíes. Los avisos ayudan, pero no garantizan que sea segura.</blockquote>
-<p>Las que añades las usan los tres agentes. Puedes apagarlas sin perderlas: quedan guardadas en <code>skills-apagadas</code>.</p>` },
+<p>Las que añades las usan todos los agentes. Puedes apagarlas sin perderlas: quedan guardadas en <code>skills-apagadas</code>.</p>` },
 
 { id: 'marcas', titulo: 'Dar de alta una marca', html: `
 <ol class="pasos">
