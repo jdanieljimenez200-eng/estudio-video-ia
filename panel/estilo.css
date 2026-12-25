@@ -867,7 +867,7 @@ fieldset{border:0;margin:0;padding:0}legend{margin-bottom:7px}
 .spot svg{margin-left:4px;color:var(--acento-t)}
 .spot input{border:0;background:none;box-shadow:none!important;font-size:16.5px;min-height:44px;padding-left:4px}
 .spot:focus-within{background:var(--campo);box-shadow:0 0 0 4px var(--suave);border-color:var(--acento)}
-.spot input{text-overflow:ellipsis}
+.spot input{text-overflow:ellipsis}.spot .btn{flex:none}
 .ata{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
 /* sugerencia en gris: las teclas solo se ven mientras la caja está vacía */
 .sug{display:flex;align-items:center;gap:12px;flex:none}
@@ -1348,6 +1348,8 @@ canvas[data-demo]{display:block;aspect-ratio:9/16;border-radius:14px;background:
 .foco:has(>.muestra:not([hidden])){display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto auto 1fr;column-gap:32px}
 .foco:has(>.muestra:not([hidden]))>*{grid-column:1}
 .foco:has(>.muestra:not([hidden]))>.muestra{grid-column:2;grid-row:1/-1;align-self:center}
+/* En ventanas medianas la barra usa todo el ancho: si comparte la fila con el ejemplo, la sugerencia sale cortada. */
+@media(max-width:1240px){.foco:has(>.muestra:not([hidden]))>.spot{grid-column:1/-1}.foco:has(>.muestra:not([hidden]))>.muestra{grid-row:3/-1;margin-top:20px}}
 .muestra{display:flex;align-items:center;gap:16px;text-align:left;color:var(--ink);background:none;border:0;padding:0;cursor:pointer;border-radius:16px}
 .muestra canvas{width:124px;flex:none;box-shadow:0 10px 28px rgba(0,0,0,.3);transition:transform var(--t-medio) var(--muelle)}.muestra:hover canvas{transform:translateY(-3px)}
 .muestra span{display:grid;gap:3px;width:128px}.muestra small{color:var(--ink2);font-size:12.5px}.muestra b{font-weight:640;line-height:1.25}.muestra em{font-style:normal;font-size:13px;color:var(--acento-t);margin-top:6px}
