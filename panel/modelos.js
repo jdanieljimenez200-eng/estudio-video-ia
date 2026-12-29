@@ -22,7 +22,8 @@ const CATALOGO = {
 };
 
 // Lo que responde Claude cuando la cuenta no puede usar un modelo. El límite normal del plan no cuenta: ese afecta a todos.
-const porque = (texto) => (/out of usage credits/i.test(texto) ? 'creditos' : /issue with the selected model|may not have access to it/i.test(texto) ? 'plan' : '');
+// Quedarse sin plan no es culpa del modelo: eso se arregla esperando (servidor.js).
+const porque = (texto) => (/hit your [^·]*limit/i.test(texto) ? '' : /out of usage credits/i.test(texto) ? 'creditos' : /issue with the selected model|may not have access to it/i.test(texto) ? 'plan' : '');
 const AVISO = { creditos: 'Sin créditos extra', plan: 'No incluido en tu plan' };
 const RELEVO = ['opus', 'sonnet'];
 
@@ -108,6 +109,8 @@ module.exports = ({ programa, entorno, cwd, archivo }) => {
     nombre: (id) => CATALOGO.claude.find((m) => m.id === id)?.nombre || id,
     // Si el fallo fue por no poder usar el modelo, lo anota y dice con cuál seguir (o '' si no queda ninguno).
     fallo(id, texto) { const m = id && porque(texto); if (!m) return null; anotar(id, m); return { aviso: AVISO[m], relevo: relevo(id) }; },
+    // Un trabajo que terminó bien demuestra que la cuenta sí puede usar ese modelo: el aviso anterior ya no vale.
+    bien(id) { if (vetados[id]) anotar(id, ''); },
     // Deja solo modelos conocidos: lo que llega del navegador nunca pasa tal cual a la línea de comandos.
     limpiar: (d) => Object.fromEntries(Object.keys(CATALOGO).map((ia) => [ia, elegible(ia, d?.[ia])]).filter(([, m]) => m)),
     args: (ia, modelos) => (modelos?.[ia] ? ['--model', modelos[ia]] : []),

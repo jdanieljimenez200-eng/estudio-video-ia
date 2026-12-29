@@ -131,10 +131,10 @@ Escribe en la bitácora del proyecto (§9) lo que decidiste en cada fase.
 | Se ve bien cada momento clave | `npx hyperframes snapshot --at t1,t2,... --no-end -o borradores/...` y **abro la hoja de contacto** |
 | No hay saltos, negros ni blancos involuntarios | `python herramientas/render_mp4.py … --crf 23` + `python herramientas/qa_video.py video.mp4 --cortes <cortes intencionales>` |
 | Cada "REVISAR" del QA | Lo explico (corte, flash, punch-in intencional) o lo corrijo |
-| Volumen | `ffmpeg -i video.mp4 -af ebur128=peak=true -f null -` → final a -14 LUFS, pico ≤ -1 dB |
+| Sonido | `python herramientas/sonido.py revisar <proyecto> --video video.mp4` → -14 LUFS, pico ≤ -1 dB, voz clara, efectos en su cuadro y que se oyen en un celular |
 | Voz y video sincronizados | Duraciones iguales de `base.mp4` y `voz.wav`; revisar un punto al final |
 | Lo que realmente se entrega | Extraigo un cuadro del **archivo final** (no del borrador) en el cierre y lo miro (teléfono, nombre, CTA) |
-| La música no tapa la voz | Medir los tramos con y sin voz; la música va ~12–15 dB debajo |
+| La música no tapa la voz | La mezcla la hace `sonido.py mejorar` y la mide `revisar` (punto "Voz") |
 
 ### F7 · Cuestionar (autocrítica antes de mostrar)
 Hago una pasada como **crítico**, no como autor. Respondo por escrito en la bitácora:
@@ -152,7 +152,7 @@ Hago una pasada como **crítico**, no como autor. Respondo por escrito en la bit
 Si alguna respuesta es "no" o "no sé", vuelvo a F5. Solo entonces muestro el borrador.
 
 ### F8 · Entregar y aprender
-- Final con `python herramientas/render_mp4.py … --crf 12` y master de audio (`loudnorm` de dos pasadas, -14 LUFS).
+- Final con `python herramientas/render_mp4.py … --crf 12`, que ya deja el sonido a -14 LUFS, y `sonido.py revisar` sobre ese final.
 - Nombre: `[marca]_[tipo]_[tema]_[AAAA-MM-DD]_[formato].mp4` en `salida/[marca]/[AAAA-MM]/`. Si ya
   existe, `_v2`, `_v3`… **nunca sobrescribir un final.**
 - Fila nueva en `salida/[marca]/registro.md` con la duración real (`ffprobe`).
@@ -253,7 +253,7 @@ plantillas ni colores de otra marca.
 - [ ] **F3** Música y efectos medidos y registrados en `LICENCIAS.md`; datos verificados
 - [ ] **F4** Tabla de guion propuesta y **aprobada** por el usuario
 - [ ] **F5** Cada capa comprobada antes de la siguiente
-- [ ] **F6** check sin errores · snapshots mirados · `qa_video.py` explicado · -14 LUFS · sincronía
+- [ ] **F6** check sin errores · snapshots mirados · `qa_video.py` y `sonido.py revisar` explicados · sincronía
 - [ ] **F7** Pasada de crítico completada en la bitácora
 - [ ] **F8** Final con nombre correcto · registro · plantilla/aprendizajes · reporte honesto
 

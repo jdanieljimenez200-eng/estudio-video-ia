@@ -22,7 +22,7 @@ Nadie lee este chat: si algo no encaja, para y explícalo.
 8. Cierra solo la pestaña que abriste.
 
 ## Para y explica, sin buscar otra vía, si…
-- Chrome no está conectado o falta permitir el sitio en la extensión.
+- El navegador no está conectado o falta permitir el sitio en la extensión.
 - Pide iniciar sesión, una contraseña, un código, un CAPTCHA o verificar que eres humano.
 - Pide aceptar condiciones, crear una clave, activar la facturación o pagar.
 - Se acabó la cuota gratis del día o la generación falla.

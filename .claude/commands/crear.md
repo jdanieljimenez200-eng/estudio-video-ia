@@ -37,11 +37,15 @@ Respeta tono, tratamiento, CTA, uso del logo, estilo de animación y prohibicion
 - Define los colores y fuentes de la ficha como variables CSS en un solo lugar; no uses ningún color,
   fuente, logo o música que no sea de esta marca.
 - Copia al proyecto solo los archivos de `marcas/[marca]/`.
+- Sonido: cada `<audio>` con su `data-audio-group` y pocos efectos, cada uno con un motivo (`docs/TECNICAS-AVANZADAS.md`, sección 3b).
+- Escenas 3D, si el guion aprobado las lleva: `python herramientas/blender.py` (sección 3c).
 - `npx hyperframes lint` y `check` sin errores.
 
 ## 4. Preview y prueba corta (paso d)
 - `snapshot` de fotogramas clave a `borradores/[marca]-[tema]/` y muéstralos.
-- Render de prueba (`python herramientas/render_mp4.py … --crf 23`) de un fragmento corto a `borradores/` y pide comentarios.
+- Render de prueba (`python herramientas/render_mp4.py … --crf 23`) a `borradores/`.
+- Sonido: `python herramientas/sonido.py mejorar <proyecto> --video <prueba.mp4>` y `version` para ponerlo en la prueba sin renderizar
+  otra vez. Enseña esa y pide comentarios.
 
 ## 5. Cambios (paso e)
 Aplica cambios; repite el paso 4 si son relevantes.
@@ -49,5 +53,6 @@ Aplica cambios; repite el paso 4 si son relevantes.
 ## 6. Render final (paso f)
 - `python herramientas/render_mp4.py … --crf 12` a `salida/[marca]/[AAAA-MM]/[marca]_[tipo]_[tema]_[AAAA-MM-DD]_[formato].mp4`
   (sin sobrescribir; `_v2` si existe). Verifica con `ffprobe`.
+- `python herramientas/sonido.py revisar <proyecto> --video <final.mp4>`: corrige o explica cada "REVISAR".
 - Añade la fila en `salida/[marca]/registro.md`.
 - Pregunta si guarda el estilo como plantilla y si hay aprendizajes para la ficha.

@@ -41,6 +41,7 @@ ficha). **Espera la selección.**
 
 ## 4. Preview y prueba corta
 - Construye y prueba primero **solo el clip #1**: `snapshot` + `herramientas/render_mp4.py --crf 23` a `borradores/`.
+- Sonido: `python herramientas/sonido.py mejorar <proyecto> --video <prueba.mp4>` y `version` (`docs/TECNICAS-AVANZADAS.md`, sección 3b).
 - Tras aprobar el estilo, aplícalo a los demás clips y muestra snapshots de cada uno.
 
 ## 5. Cambios
@@ -49,6 +50,6 @@ Aplica los cambios; repite la prueba si son relevantes.
 ## 6. Render final
 - Renderiza cada clip con `python herramientas/render_mp4.py … --crf 12` a `salida/[marca]/[AAAA-MM]/`
   con el nombre `[marca]_short_[tema-del-clip]_[AAAA-MM-DD]_9x16.mp4` (sin sobrescribir).
-- Verifica cada uno con `ffprobe`.
+- Verifica cada uno con `ffprobe` y `python herramientas/sonido.py revisar <proyecto> --video <final.mp4>`.
 - Añade una fila por clip en `salida/[marca]/registro.md` (indica de qué video sale y su rango de tiempo).
 - Pregunta si guarda el estilo como plantilla de shorts.

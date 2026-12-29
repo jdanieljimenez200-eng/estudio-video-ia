@@ -1,10 +1,14 @@
-// Agente simulado: responde con el formato de cada IA, sin internet y sin gastar. Lo usa pruebas/panel.mjs.
+// Agente simulado: responde con el formato de cada IA, sin internet y sin gastar. Lo usan pruebas/panel.mjs y pruebas/skills.mjs.
 import fs from 'node:fs';
-const a = process.argv.slice(2), todo = a.join(' ');
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const a = process.argv.slice(2), todo = a.join(' '), AQUI = path.dirname(fileURLToPath(import.meta.url));
+if (a[0] === 'navegador') { await ventanaDeGoogle(); process.exit(); }
 if (a[0] === 'models') { console.log('demo/modelo-uno\nollama/local:7b\nesto no es un modelo'); process.exit(); }
 if (a[0] === 'usage' || a.includes('/usage')) process.exit();
 const ia = a[0] === 'run' ? 'opencode' : a[0] === 'exec' ? 'codex' : a.includes('--settings') ? 'antigravity' : 'claude';
-fs.appendFileSync('ordenes.jsonl', JSON.stringify({ ia, args: a, permisos: process.env.OPENCODE_CONFIG_CONTENT || '' }) + '\n');
+const busca = todo.includes('"encontradas":'); // buscar skills: trabaja desde una carpeta vacía
+fs.appendFileSync(path.join(AQUI, 'ordenes.jsonl'), JSON.stringify({ ia, args: a, permisos: process.env.OPENCODE_CONFIG_CONTENT || '', desde: process.cwd(), aqui: busca ? fs.readdirSync('.') : null }) + '\n');
 const dice = (o) => console.log(JSON.stringify(o));
 const fin = (t) => ({
   claude: () => dice({ type: 'result', is_error: false, result: t }),
@@ -13,20 +17,63 @@ const fin = (t) => ({
   opencode: () => { dice({ type: 'text', part: { text: t } }); dice({ type: 'step_finish', part: { reason: 'stop' } }); },
 })[ia]();
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
-await espera(400);
-if (/copys\.md/.test(todo)) {
+// Lo que cada IA cuenta cuando abre skills: dos de verdad, una bloqueada y una que solo aparece en un listado.
+function abreSkills() {
+  const f = (id, x) => `.claude/skills/${id}/${x}`, si = [[f('hyperframes', 'SKILL.md')], [f('media-use', 'SKILL.md')], [f('media-use', 'sonidos/golpe.wav')]], no = f('embedded-captions', 'SKILL.md'), mira = 'ls ' + f('figma', 'SKILL.md');
+  if (ia === 'claude') {
+    const usa = (id, name, input, is_error) => { dice({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] } }); dice({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, is_error, content: 'x' }] } }); };
+    usa('1', 'Skill', { skill: 'hyperframes' }); usa('2', 'Read', { file_path: path.resolve(si[1][0]) }); usa('3', 'Bash', { command: 'ffmpeg -i ' + si[2][0] + ' a.wav' }); usa('4', 'Skill', { skill: 'embedded-captions' }, true); usa('5', 'Bash', { command: mira }); usa('6', 'Skill', { skill: 'peticiones' });
+  } else if (ia === 'codex') for (const [command, exit_code] of [...si.map(([x]) => ['cat ' + x, 0]), ['cat ' + no, 1], [mira, 0]]) dice({ type: 'item.completed', item: { type: 'command_execution', command, exit_code, status: 'completed' } });
+  else if (ia === 'antigravity') { for (const [AbsolutePath, state] of [...si.map(([x]) => [path.resolve(x), 'DONE']), [path.resolve(no), 'ERROR']]) dice({ step_update: { step_type: 'tool', state, tool_name: 'view_file', tool_info: { parameters: { AbsolutePath } } } }); dice({ step_update: { step_type: 'tool', state: 'DONE', tool_name: 'run_command', tool_info: { parameters: { CommandLine: mira } } } }); }
+  else { dice({ type: 'tool_use', part: { tool: 'skill', state: { status: 'completed', input: { name: 'hyperframes' } } } }); for (const [filePath, status] of [[si[1][0], 'completed'], [si[2][0], 'completed'], [no, 'error']]) dice({ type: 'tool_use', part: { tool: 'read', state: { status, input: { filePath } } } }); }
+}
+await espera(busca ? 150 : 400);
+if (busca) {
+  if (/"busca":"LENTO/.test(todo)) await espera(60000);
+  const r = (repo, skill = '') => ({ repo, skill, titulo: 'Título', para: 'Para algo', porque: 'Por algo' });
+  fin(/"busca":"ROTA/.test(todo) ? 'No pude, lo siento' : 'Aquí va:\n```json\n' + JSON.stringify({ respuesta: 'Creo que es la primera.', skills: [r('uno/negocios', 'youtube-retention-pass'), r('https://github.com/dos/youtube-agent-skill'), r('uno/negocios', 'youtube-retention-pass'), r('nadie/inventado'), r('cuatro/youtube-pass-old'), r('../../raro')] }) + '\n```');
+} else if (/copys\.md/.test(todo)) {
   const e = JSON.parse(fs.readFileSync(/encargo: (\S+)/.exec(todo)[1], 'utf8'));
   const o = { enfoque: 'Pregunta', titulo: 'Título', texto: 'Texto de prueba', hashtags: ['#a', 'A', '#b', '#c', '#d', '#e', '#f', '#g'] };
   fin('```json\n' + JSON.stringify({ redes: Object.fromEntries(e.redes.map((r) => [r, [o, o]])), aviso: '' }) + '\n```');
 } else {
   const id = /petici(?:ones|ón) ([\w-]+)/.exec(todo)[1], f = `peticiones/${id}.json`, p = JSON.parse(fs.readFileSync(f, 'utf8'));
   if (/LENTO/.test(p.idea)) await espera(60000);
+  if (/LIMITE/.test(p.idea) && !p.notas.some((n) => n.de === 'panel')) { dice({ type: 'result', is_error: true, result: "You've hit your 5-hour limit · resets 2:30pm (America/Mexico_City) · out of usage credits" }); process.exit(1); }
   if (/FALLA/.test(p.idea) && ia === 'opencode') { dice({ type: 'error', error: { name: 'ProviderError', data: { message: 'Sin saldo en el proveedor' } } }); process.exit(1); }
   if (/TOCA/.test(p.idea)) fs.writeFileSync('entrada/demo/crudo.txt', 'cambiado');
+  if (/SKILLS/.test(p.idea)) abreSkills();
   p.estado = /OLVIDA/.test(p.idea) ? 'en-proceso' : 'por-aprobar';
   p.propuesta = p.fase === 'guion' ? 'guion' : 'prueba';
   p.sugerencias = ['Aprobado. Haz el final', 'cambios: todo', 7, `Idea de ${ia}`, 'x'.repeat(300), 'Tres', 'Cuatro'];
+  // Voz y clips: los pide con el guion (CLIPS), solo la voz al construir (SOLOVOZ) o vuelve a pedir uno que salió mal (REPITE).
+  const voz = { herramienta: 'Google AI Studio', titulo: 'Voz del video', prompt: 'Hola a todos', indicaciones: 'Voz Puck, cercana', archivo: '' };
+  if (/CLIPS/.test(p.idea) && p.fase === 'guion') p.externos = [voz, ...['Uno', 'Dos'].map((titulo, i) => ({ herramienta: 'Google Flow', titulo, prompt: 'a dog' + (/RECHAZO/.test(p.idea) && i ? ' RECHAZO' : ''), formato: '9:16', duracion: '8 s', archivo: '', imagenes: i ? [{ de: 2, segundo: 5 }, { ruta: 'entrada/otra/x.png' }] : [] }))];
+  if (/SOLOVOZ/.test(p.idea) && p.fase === 'diseno' && !p.externos.length) { p.externos = [voz]; p.estado = 'falta-material'; }
+  if (/REPITE/.test(p.idea) && p.fase === 'diseno' && !p.notas.some((n) => /repetir/.test(n.texto))) { p.externos[1].archivo = ''; p.estado = 'falta-material'; p.notas.push({ de: ia, fecha: '2026-01-01T10:00', texto: 'Hay que repetir uno' }); }
+  if (/TERMINA/.test(p.idea)) { p.resultado = `salida/demo/2026-01/demo_reel_${id}_2026-01-03_9x16.mp4`; fs.mkdirSync(path.dirname(p.resultado), { recursive: true }); fs.writeFileSync(p.resultado, 'x'); p.estado = 'lista'; }
   p.notas.push({ de: ia, fecha: '2026-01-01T10:00', texto: `Hecho por ${ia} en ${p.fase}` });
   fs.writeFileSync(f, JSON.stringify(p));
   fin('ok');
+}
+
+// La ventana de Google, simulada: cada clip cuesta 10 créditos.
+async function ventanaDeGoogle() {
+  const di = (o) => console.log(JSON.stringify(o)), pausa = (ms) => new Promise((r) => setTimeout(r, ms));
+  if (a[1] === 'entrar') {
+    di({ paso: 'Inicia sesión en Google', atencion: true }); await pausa(700);
+    fs.mkdirSync('.navegador', { recursive: true }); fs.writeFileSync('.navegador/estudio.json', JSON.stringify({ sesion: 'si', saldo: 100, precios: [{ nombre: 'Bueno', costo: 24 }, { nombre: 'Lite', costo: 10 }] }));
+    return di({ listo: true });
+  }
+  const E = JSON.parse(fs.readFileSync(a[2], 'utf8')); let queda = E.tope;
+  fs.appendFileSync('encargos.jsonl', JSON.stringify(E) + '\n');
+  di({ proyecto: 'https://flow.google.com/project/demo', saldo: 100 });
+  for (const c of E.cosas) {
+    di({ paso: c.titulo + ': 35 %', indice: c.indice }); await pausa(/LENTO/.test(c.texto) ? 60000 : 150);
+    const cuesta = c.tipo === 'clip' ? 10 : 0, f = path.join(E.carpeta, c.nombre + (cuesta ? '.mp4' : '.wav'));
+    if (/RECHAZO/.test(c.texto)) { di({ fallo: c.indice, motivo: 'Flow no pudo hacerlo: va contra sus políticas', creditos: 0 }); continue; }
+    if (cuesta > queda) { di({ fallo: c.indice, motivo: `Cada clip cuesta 10 créditos y de los que autorizaste quedan ${queda}.`, creditos: 0 }); continue; }
+    queda -= cuesta; fs.writeFileSync(f, 'archivo de ' + c.titulo); di({ hecho: c.indice, archivo: f, creditos: cuesta, modelo: 'Lite' });
+  }
+  di({ saldo: 100 - (E.tope - queda) }); di({ listo: true });
 }

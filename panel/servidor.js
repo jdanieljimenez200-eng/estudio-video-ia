@@ -1,10 +1,11 @@
 // Panel local del estudio. Sin dependencias: node panel/servidor.js [--abrir]
 // El panel escribe en peticiones/, virales/, material-externo/ y panel/{cache,registros}/; en marcas/ solo al dar
-// de alta una marca, completar su ficha o subirle archivos (nunca sobrescribe). Las skills se manejan en skills.js. entrada/ solo se lee. "Empezar ya" arranca
+// de alta una marca, completar su ficha o subirle archivos (nunca sobrescribe). Las skills se manejan en skills.js y se buscan en descubrir.js. entrada/ solo se lee. "Empezar ya" arranca
 // Claude Code, Codex, Antigravity u OpenCode sobre el proyecto (ver MOTORES). Lo propio de cada sistema está en sistema.js.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 const sistema = require('./sistema');
@@ -112,9 +113,16 @@ const redesDe = (l) => Object.keys(REDES).filter((r) => Array.isArray(l) && l.in
 const rutaCopys = (clave) => { const [m, ...r] = clave.split('/'); return path.join(RAIZ, 'salida', m, 'copys', r.join('/') + '.json'); };
 const leerCopys = (clave) => { try { const c = JSON.parse(leer(rutaCopys(clave))); return c.redes ? c : null; } catch { return null; } };
 
+// La revisión del sonido que deja herramientas/sonido.py: salida/[marca]/sonido/[archivo].json
+const leerSonido = (slug, nombre) => { try { const s = JSON.parse(leer(path.join(RAIZ, 'salida', slug, 'sonido', nombre + '.json'))); return Array.isArray(s.puntos) ? s : null; } catch { return null; } };
+
+// Las skills que abrió la IA para hacerlo: salida/[marca]/skills/[archivo].json. Lo escribe el panel o, si el video se hizo por chat, la propia IA.
+const leerSkills = (slug, nombre) => { try { const s = JSON.parse(leer(path.join(RAIZ, 'salida', slug, 'skills', nombre + '.json'))); return Array.isArray(s.skills) ? { lista: skills.unir(s.skills), de: texto(s.de, 40), pedidas: Array.isArray(s.pedidas) ? s.pedidas : [], nota: texto(s.nota, 200) } : null; } catch { return null; } };
+
 const VARIANTE = /-(4k|sin-musica|musica-baja|solo-efectos|sin-audio|ligero)$/;
 function leerEntregas(slug, registro) {
-  const grupos = new Map();
+  const hay = (c) => new Set(listar(path.join(RAIZ, 'salida', slug, c)).map((e) => e.name));
+  const grupos = new Map(), revisados = hay('sonido'), anotados = hay('skills');
   for (const m of medios(path.join(RAIZ, 'salida', slug), 2)) {
     const base = m.nombre.replace(/\.[^.]+$/, '');
     const p = base.match(/^[^_]+_([^_]+)_([^_]+)_(\d{4}-\d{2}-\d{2})(-[a-z0-9-]+)?_(\d+x\d+)(?:_v(\d+))?$/);
@@ -125,7 +133,8 @@ function leerEntregas(slug, registro) {
     const fila = registro.find((r) => r.archivo.includes(m.nombre)) || registro.find((r) => r.archivo.includes(base + '.'));
     const v = {
       ...m, variante: variantes.join(' ').replace(/-/g, ' '), version: p && p[6] ? Number(p[6]) : 1,
-      duracion: fila ? fila.duracion : '', descripcion: fila ? fila.descripcion : '',
+      duracion: fila ? fila.duracion : '', descripcion: fila ? fila.descripcion : '', sonido: revisados.has(m.nombre + '.json') ? leerSonido(slug, m.nombre) : null,
+      skills: anotados.has(m.nombre + '.json') ? leerSkills(slug, m.nombre) : null,
     };
     const clave = p ? [p[1], tema, p[3], p[5]].join('_') : base;
     if (!grupos.has(clave)) grupos.set(clave, { clave: slug + '/' + clave, marca: slug, tipo: p ? p[1] : m.tipo, tema, fecha: p ? p[3] : new Date(m.fecha).toISOString().slice(0, 10), formato: p ? p[5] : '', versiones: [] });
@@ -155,6 +164,8 @@ function leerProyectos(slugs) {
 
 const marcaDe = (nombre, slugs) => slugs.filter((s) => nombre.startsWith(s + '-')).sort((a, b) => b.length - a.length)[0] || null;
 const BORRADORES = path.join(RAIZ, 'borradores');
+// Trabajo interno de las herramientas: cuadros sueltos de Blender, copias del sonido y clips a medio revisar. No es nada que el usuario tenga que ver.
+const INTERNAS = ['blender', 'sonido', 'navegador'];
 // Resumen por carpeta; el contenido completo se pide aparte porque son miles de archivos.
 function leerBorradores(slugs) {
   const resumen = (id, nombre, marca, l) => {
@@ -166,7 +177,7 @@ function leerBorradores(slugs) {
       fecha: l.reduce((f, m) => Math.max(f, m.fecha), 0),
     };
   };
-  const out = listar(BORRADORES).filter((e) => e.isDirectory() && !e.name.startsWith('.')).map((e) => {
+  const out = listar(BORRADORES).filter((e) => e.isDirectory() && !e.name.startsWith('.') && !INTERNAS.includes(e.name)).map((e) => {
     const marca = marcaDe(e.name, slugs);
     return resumen(e.name, marca ? e.name.slice(marca.length + 1) : e.name, marca, medios(path.join(BORRADORES, e.name), 4));
   });
@@ -244,9 +255,9 @@ function estado() {
     borradores: leerBorradores(slugs),
     virales: leerVirales(slugs),
     material: material.sort((a, b) => b.fecha - a.fecha),
-    peticiones: leerPeticiones().map((p) => ({ ...p, medios: mediosDe(p) })),
-    skills: skills.listar(),
-    agente: { sistema: sistema.NOMBRE, chrome: hayChrome(), motores: verMotores(), actual: actual && { id: actual.id, motor: actual.motor, fase: actual.fase, clip: actual.clip, copys: actual.copys, modelo: actual.modelo, actividad: actual.actividad }, cola: cola.map(({ id, motor, clip }) => ({ id, motor, clip })), fallosCopys: Object.fromEntries(fallosCopys) },
+    peticiones: leerPeticiones().map((p) => ({ ...p, medios: mediosDe(p), enlaces: enlaces.de(p) })),
+    skills: skills.listar(), descubrir: descubrir.estado(),
+    agente: { sistema: sistema.NOMBRE, google: google.estado(), blender: !!sistema.blender(), chrome: hayChrome(), navegadores: sistema.navegadores(), motores: verMotores(), actual: actual && { id: actual.id, motor: actual.motor, fase: actual.fase, clip: actual.clip, copys: actual.copys, busca: actual.busca, modelo: actual.modelo, skills: actual.rastro ? [...actual.rastro.usadas.keys()] : [], actividad: actual.actividad, atencion: !!actual.atencion }, cola: cola.map(({ id, motor, clip, material }) => ({ id, motor, clip, material })), fallosCopys: Object.fromEntries(fallosCopys) },
   };
 }
 
@@ -257,6 +268,8 @@ const enlace = (u) => { try { const x = new URL(String(u).trim()); return /^http
 const fallo = (codigo, msg) => Object.assign(new Error(msg), { codigo });
 
 const VOCES = ['ia', 'google', 'voicebox', 'voicestudio', 'fish', 'propia', 'no'];
+const EFECTOS = ['mas', 'no']; // de sonido; vacío = los justos
+const TRESD = ['si', 'no']; // escenas con Blender; vacío = solo si ayudan
 const VERSIONES = ['normal', '4k', 'sin-musica', 'ligero'];
 const versionesDe = (l) => { const v = VERSIONES.filter((x) => Array.isArray(l) && l.includes(x)); return v.length ? v : ['normal']; };
 function camposPeticion(d) {
@@ -267,9 +280,9 @@ function camposPeticion(d) {
   if (archivos.some((a) => /^(entrada|salida|marcas|material-externo)\//.test(a) && a.split('/')[1] !== d.marca)) throw fallo(400, 'Hay archivos de otra marca.');
   return {
     marca: d.marca, tipo: TIPOS.includes(d.tipo) ? d.tipo : 'crear', formato: FORMATOS.includes(d.formato) ? d.formato : '9x16',
-    duracion: texto(d.duracion, 60), entrega: /^\d{4}-\d{2}-\d{2}$/.test(d.entrega || '') ? d.entrega : '', voz: VOCES.includes(d.voz) ? d.voz : '', idea, archivos,
-    ...(['imagen', 'virales'].includes(d.tipo) ? {} : { versiones: versionesDe(d.versiones) }),
-    ...(d.tipo === 'virales' ? {} : { copys: redesDe(d.copys) }),
+    duracion: texto(d.duracion, 60), entrega: /^\d{4}-\d{2}-\d{2}$/.test(d.entrega || '') ? d.entrega : '', voz: VOCES.includes(d.voz) ? d.voz : '', idea, archivos, enlaces: enlaces.lista({ enlaces: d.enlaces, idea }),
+    ...(['imagen', 'virales'].includes(d.tipo) ? {} : { efectos: EFECTOS.includes(d.efectos) ? d.efectos : '', versiones: versionesDe(d.versiones) }),
+    ...(d.tipo === 'virales' ? {} : { tresd: TRESD.includes(d.tresd) ? d.tresd : '', copys: redesDe(d.copys), skills: skills.elegidas(d.skills) }),
   };
 }
 
@@ -287,6 +300,11 @@ const aSlug = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerC
 const linea = (v, max = 400) => texto(v, max).replace(/\s+/g, ' ').replace(/\|/g, '/');
 const HEX = /^#[0-9a-f]{6}$/i;
 const skills = require('./skills')({ raiz: RAIZ, revision: path.join(CACHE, 'skills'), fallo, texto, aSlug, ahora });
+const descubrir = require('./descubrir')({ raiz: RAIZ, archivo: path.join(REGISTROS, 'skills-ia.json'), fallo, texto, ahora, skills });
+// Para pruebas: PANEL_FALSO=ejecutable|argumento sustituye a los programas de todos los motores y a la ventana de Google.
+const FALSO = process.env.PANEL_FALSO?.split('|');
+const google = require('./google')({ raiz: RAIZ, externo: EXTERNO, falso: FALSO, fallo, texto, aSlug, rutaSegura, clase, rel });
+const enlaces = require('./enlaces')({ raiz: RAIZ, carpeta: path.join(CACHE, 'enlaces'), rel, enlace, fallo });
 
 function crearMarca(d) {
   const nombre = linea(d.nombre, 80);
@@ -393,7 +411,7 @@ function archivoPeticion(id) {
 
 // ---------- agentes: una petición a la vez, las demás esperan en cola ----------
 // Cada motor sabe encontrarse, armar sus argumentos y traducir su salida JSON.
-// Todos corren con revisión automática de permisos (nunca sin controles) y con entrada/ bloqueada:
+// Todos corren con revisión automática de permisos (nunca sin controles), con entrada/ bloqueada y sin acceso a la sesión de Google (.navegador/):
 // Claude por .claude/settings.json; Antigravity y Codex por los ajustes que se pasan aquí.
 let actual = null;
 let cola = [];
@@ -401,14 +419,17 @@ const una = (t) => String(t || '').trim().replace(/\s+/g, ' ').slice(0, 180);
 const HACIENDO = { Read: 'Leyendo', Edit: 'Editando', Write: 'Escribiendo', Grep: 'Buscando', Glob: 'Buscando archivos', Skill: 'Consultando guías', WebSearch: 'Buscando en internet', WebFetch: 'Leyendo una página web', ToolSearch: 'Preparando herramientas', Bash: 'Ejecutando', PowerShell: 'Ejecutando', search_web: 'Buscando en internet', read_url_content: 'Leyendo una página web', view_file: 'Leyendo', write_file: 'Escribiendo', run_command: 'Ejecutando' };
 // Las fichas .json son internas del panel: no dicen nada al usuario.
 const archivoDe = (f) => !f ? '' : /\.json$/i.test(f) ? 'los datos del panel' : path.basename(f);
-const datos = (id, fase) => `${id} modo-panel${fase ? ' fase=' + fase : ''}`;
-const encargo = (id, fase) => `Atiende la petición ${id} del panel. Lee CLAUDE.md completo y sigue .claude/commands/peticiones.md con estos argumentos: ${datos(id, fase)}`;
+// s: skills que el usuario pidió abrir y las que no quiere (skills.paraTrabajo). Además de decirlo, cada motor bloquea las segundas a su manera.
+const datos = (id, fase, s) => [id, 'modo-panel', fase && 'fase=' + fase, s?.usar.length && 'con-skills=' + s.usar.join(','), s?.evitar.length && 'sin-skills=' + s.evitar.join(',')].filter(Boolean).join(' ');
+const encargo = (id, fase, s) => `Atiende la petición ${id} del panel. Lee CLAUDE.md completo y sigue .claude/commands/peticiones.md con estos argumentos: ${datos(id, fase, s)}`;
+const carpetasDe = (s) => s.evitar.flatMap((x) => ['.claude', '.agents'].map((c) => `${c}/skills/${x}`));
 
 const MOTORES = {
   claude: {
     nombre: 'Claude',
     buscar: () => enPath('claude') || deNpm('@anthropic-ai', 'claude-code', 'bin', 'claude.exe'),
-    args: (id, fase) => ['-p', `/peticiones ${datos(id, fase)}`, '--permission-mode', 'auto', '--permission-prompts', 'none', '--output-format', 'stream-json', '--verbose'],
+    args: (id, fase, s) => ['-p', `/peticiones ${datos(id, fase, s)}`, '--permission-mode', 'auto', '--permission-prompts', 'none',
+      '--disallowedTools', ['Read(/.navegador/**)', ...s.evitar.flatMap((x) => [`Skill(${x})`, `Skill(${x} *)`, `Read(~/.claude/skills/${x}/**)`]), ...carpetasDe(s).map((c) => `Read(/${c}/**)`)].join(','), '--output-format', 'stream-json', '--verbose'],
     leer(ev, t) {
       if (ev.type === 'result') t.final = { texto: ev.result, error: ev.is_error };
       if (ev.type !== 'assistant') return '';
@@ -429,15 +450,17 @@ const MOTORES = {
     },
     sesion: ['login', 'status'],
     // --ignore-user-config: no usa el proveedor ni el "acceso total" del config.toml personal, y tampoco lo modifica.
-    args: (id, fase) => ['exec', '--json', '--skip-git-repo-check', '--ignore-user-config',
+    // Las skills se apagan por su nombre. Negar la lectura de su carpeta no vale: en Windows el sandbox de Codex se niega entonces a arrancar.
+    args: (id, fase, s) => ['exec', '--json', '--skip-git-repo-check', '--ignore-user-config',
       '-c', 'approval_policy="on-request"', '-c', 'approvals_reviewer="auto_review"', ...(sistema.WIN ? ['-c', 'windows.sandbox="unelevated"'] : []),
       '-c', 'default_permissions="estudio"',
-      '-c', 'permissions.estudio={extends=":workspace",filesystem={":workspace_roots"={"entrada"="read","material-externo"="read"}},network={enabled=true}}', encargo(id, fase)],
+      '-c', 'permissions.estudio={extends=":workspace",filesystem={":workspace_roots"={"entrada"="read","material-externo"="read"}},network={enabled=true}}',
+      ...(s.evitar.length ? ['-c', `skills.config=[${s.evitar.map((x) => `{name="${x}",enabled=false}`).join(',')}]`] : []), encargo(id, fase, s)],
     leer(ev, t) {
       if (ev.type === 'turn.failed') t.final = { texto: ev.error?.message, error: true };
       if (ev.type === 'turn.completed') t.final = { texto: t.ultimo, error: false };
       if (ev.item?.type === 'agent_message') { t.ultimo = ev.item.text; return una(ev.item.text); }
-      if (ev.item?.type === 'command_execution') return una('Ejecutando ' + ev.item.command);
+      if (ev.item?.type === 'command_execution') return una(haciendo(String(ev.item.command)));
       if (ev.item?.type === 'file_change') return 'Editando archivos';
       return '';
     },
@@ -445,8 +468,8 @@ const MOTORES = {
   antigravity: {
     nombre: 'Antigravity',
     buscar: () => enPath('agy', sistema.WIN ? [path.join(sistema.LOCAL, 'agy', 'bin')] : []),
-    args: (id, fase) => ['-p', encargo(id, fase), '--mode', 'auto', '--output-format', 'stream-json',
-      '--settings', JSON.stringify({ permissions: { deny: ['entrada', 'material-externo'].map((c) => `write_file(${path.join(RAIZ, c).split(path.sep).join('/')})`) } })],
+    args: (id, fase, s) => ['-p', encargo(id, fase, s), '--mode', 'auto', '--output-format', 'stream-json',
+      '--settings', JSON.stringify({ permissions: { deny: [...['entrada', 'material-externo'].map((c) => ['write', c]), ...carpetasDe(s).map((c) => ['read', c])].map(([que, c]) => `${que}_file(${path.join(RAIZ, c).split(path.sep).join('/')})`) } })],
     leer(ev, t) {
       if (ev.event === 'result') t.final = { texto: ev.result?.response || ev.result?.error?.message || ev.result?.error, error: ev.result?.status !== 'SUCCESS' };
       const p = ev.step_update;
@@ -467,8 +490,8 @@ const MOTORES = {
   opencode: {
     nombre: 'OpenCode',
     buscar: () => enPath('opencode') || deNpm('opencode-ai', 'bin', 'opencode.exe'),
-    args: (id, fase) => ['run', '--format', 'json', encargo(id, fase)],
-    env: (tarea) => ({ OPENCODE_CONFIG_CONTENT: JSON.stringify({ share: 'disabled', autoupdate: false, permission: tarea === 'copys' ? SOLO_LEE : PERMISOS }) }),
+    args: (id, fase, s) => ['run', '--format', 'json', encargo(id, fase, s)],
+    env: (tarea, s) => ({ OPENCODE_CONFIG_CONTENT: JSON.stringify({ share: 'disabled', autoupdate: false, permission: tarea === 'copys' ? SOLO_LEE : tarea === 'skills' ? SOLO_WEB : sinSkills(PERMISOS, s) }), ...(tarea === 'skills' ? { OPENCODE_ENABLE_EXA: '1' } : {}) }), // Exa es su buscador de internet
     leer(ev, t) {
       const p = ev.part || {}, q = p.state?.input || {};
       if (ev.type === 'error') { t.final = { texto: ev.error?.data?.message || ev.error?.name || 'OpenCode no pudo responder.', error: true }; return ''; }
@@ -482,11 +505,11 @@ const MOTORES = {
 const OC_HACE = { read: 'Leyendo', edit: 'Editando', write: 'Escribiendo', apply_patch: 'Editando archivos', glob: 'Buscando archivos', grep: 'Buscando', bash: 'Ejecutando', webfetch: 'Leyendo una página web', websearch: 'Buscando en internet', skill: 'Consultando guías', task: 'Repartiendo el trabajo', todowrite: 'Organizando los pasos' };
 // Gana la última regla que coincide. Van las dos formas porque, fuera de un repositorio, OpenCode mide las rutas desde la raíz del disco.
 // Un comando de terminal, dicho para quien no programa.
-const haciendo = (c) => /render_mp4|hyperframes render/.test(c) ? 'Sacando el video' : /snapshot|qa_video|hyperframes (check|lint)/.test(c) ? 'Revisando cómo quedó' : /ff(mpeg|probe)/.test(c) ? 'Trabajando con el video' : 'Buscando datos';
-const PERMISOS = { edit: { '*': 'allow', ...Object.fromEntries(['entrada', 'material-externo'].flatMap((c) => [[c + '/*', 'deny'], ['*/' + c + '/*', 'deny']])) }, bash: 'allow', webfetch: 'allow', websearch: 'allow', external_directory: 'deny', question: 'deny' };
-const SOLO_LEE = { edit: 'deny', bash: 'deny', webfetch: 'deny', websearch: 'deny', task: 'deny', external_directory: 'deny', question: 'deny' };
-// Para pruebas: PANEL_FALSO=ejecutable|argumento sustituye al programa de todos los motores.
-const FALSO = process.env.PANEL_FALSO?.split('|');
+const haciendo = (c) => /leer_enlace/.test(c) ? 'Viendo un enlace' : /blender\.py/.test(c) ? 'Calculando la escena 3D' : /sonido\.py/.test(c) ? 'Cuidando el sonido' : /render_mp4|hyperframes render/.test(c) ? 'Sacando el video' : /snapshot|qa_video|hyperframes (check|lint)/.test(c) ? 'Revisando cómo quedó' : /ff(mpeg|probe)/.test(c) ? 'Trabajando con el video' : 'Buscando datos';
+const PERMISOS = { read: { '.navegador/*': 'deny', '*/.navegador/*': 'deny' }, edit: { '*': 'allow', ...Object.fromEntries(['entrada', 'material-externo'].flatMap((c) => [[c + '/*', 'deny'], ['*/' + c + '/*', 'deny']])) }, bash: 'allow', webfetch: 'allow', websearch: 'allow', external_directory: 'deny', question: 'deny' };
+const SOLO_LEE = { read: PERMISOS.read, edit: 'deny', bash: 'deny', webfetch: 'deny', websearch: 'deny', task: 'deny', external_directory: 'deny', question: 'deny' };
+const SOLO_WEB = { ...SOLO_LEE, read: 'deny', glob: 'deny', grep: 'deny', skill: 'deny', webfetch: 'allow', websearch: 'allow' };
+const sinSkills = (p, s) => ({ ...p, read: { ...p.read, ...Object.fromEntries(carpetasDe(s).flatMap((c) => [[c + '/*', 'deny'], ['*/' + c + '/*', 'deny']])) }, skill: { '*': 'allow', ...Object.fromEntries(s.evitar.map((x) => [x, 'deny'])) } });
 const programa = (m) => { if (FALSO) return FALSO; const p = MOTORES[m].buscar(); return p && [p].flat(); };
 
 // Sesión propia del usuario: no hereda credenciales ni ajustes de quien abrió el panel.
@@ -539,7 +562,7 @@ function fotoEntrada() {
 const FASES = { guion: 'guion', diseno: 'diseno', revision: 'revision', final: 'revision' }; // fase -> puesto que la hace
 const PUESTOS = ['guion', 'diseno', 'revision'];
 function faseDe(p) {
-  const notas = p.notas || [], ultima = notas.at(-1);
+  const notas = (p.notas || []).filter((n) => !/^(google|panel)$/.test(n.de)), ultima = notas.at(-1); // las del propio panel no cambian la fase
   if (!notas.some((n) => n.de !== 'usuario')) return 'guion';
   // Sin "propuesta" nadie ha dejado nada nuevo por aprobar desde que empezó la fase guardada: se retoma esa.
   const prop = p.propuesta || (p.fase ? '' : mediosDe({ resultado: '', ...p }).some((m) => m.tipo === 'video') ? 'prueba' : 'guion');
@@ -554,7 +577,7 @@ function preparar(id, equipo) {
   const p = JSON.parse(leer(archivoPeticion(id)));
   if (p.tipo === 'virales') return '';
   p.fase = faseDe(p);
-  delete p.propuesta; delete p.sugerencias;
+  delete p.propuesta; delete p.sugerencias; delete p.reanuda;
   if (equipo) p.equipo = equipo; else delete p.equipo;
   guardar(id, p);
   return p.fase;
@@ -577,34 +600,58 @@ function cerrarFase(id, fase, equipo, desde, usados) {
   guardar(id, p);
 }
 
+// ---------- skills usadas en cada video ----------
+// Se suma lo que abrió cada fase. Una lista vacía significa que no abrió ninguna; si falta, que nadie lo anotó.
+function anotarUsadas(id, usadas) {
+  try { const p = JSON.parse(leer(archivoPeticion(id))); p.usadas = skills.unir(p.usadas, usadas); guardar(id, p); } catch (e) { console.error('No pude anotar las skills de ' + id + ':', e.message); }
+}
+// Al entregar, queda junto a cada video nuevo de la petición. Nunca cambia lo ya anotado en un video anterior.
+function skillsAlEntregar(id, desde) {
+  let p; try { p = JSON.parse(leer(archivoPeticion(id))); } catch { return; }
+  if (p.estado !== 'lista' || !Array.isArray(p.usadas)) return;
+  const dir = path.join(RAIZ, 'salida', p.marca, 'skills'), dicho = JSON.stringify(p.resultado || ''), creada = Date.parse(p.creada);
+  for (const g of leerEntregas(p.marca, [])) {
+    const suyo = g.versiones.some((v) => dicho.includes(v.nombre)); // el final pudo salir en un turno anterior, si se acabó el plan
+    for (const v of g.versiones) {
+      if (v.skills || !(v.fecha >= desde || (suyo && v.fecha >= creada))) continue;
+      try {
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, v.nombre + '.json'), JSON.stringify({ fecha: ahora(), peticion: id, skills: p.usadas, pedidas: p.skills?.usar || [] }, null, 2) + '\n', { flag: 'wx' });
+      } catch (e) { if (e.code !== 'EEXIST') console.error('No pude anotar las skills de ' + v.nombre + ':', e.message); }
+    }
+  }
+}
+
 // ---------- un clip de Google Flow, o una voz de Google AI Studio, con el Chrome del usuario ----------
 // El agente solo maneja el navegador y lee la petición: no escribe archivos ni ejecuta nada. El panel recoge la descarga.
 const DESCARGAS = sistema.descargas();
-const SIN = ['Bash', 'PowerShell', 'Write', 'Edit', 'NotebookEdit', 'WebFetch', 'WebSearch', 'Agent', 'Glob', 'Grep', 'SendMessage', 'ListAgents', 'RemoteTrigger', 'PushNotification', 'SavePlugin', 'ScheduleWakeup', 'CronCreate', 'CronDelete', 'CronList', 'EnterWorktree', 'ExitWorktree', 'mcp__claude_ai_Claude_Docs', 'mcp__claude_ai_Google_Drive', 'mcp__claude-code-remote', 'mcp__claude-in-chrome__javascript_tool', 'mcp__claude-in-chrome__file_upload', 'mcp__claude-in-chrome__upload_image', 'mcp__claude-in-chrome__read_network_requests'];
+const SIN = ['Read(/.navegador/**)', 'Bash', 'PowerShell', 'Write', 'Edit', 'NotebookEdit', 'WebFetch', 'WebSearch', 'Agent', 'Glob', 'Grep', 'SendMessage', 'ListAgents', 'RemoteTrigger', 'PushNotification', 'SavePlugin', 'ScheduleWakeup', 'CronCreate', 'CronDelete', 'CronList', 'EnterWorktree', 'ExitWorktree', 'mcp__claude_ai_Claude_Docs', 'mcp__claude_ai_Google_Drive', 'mcp__claude-code-remote', 'mcp__claude-in-chrome__javascript_tool', 'mcp__claude-in-chrome__file_upload', 'mcp__claude-in-chrome__upload_image', 'mcp__claude-in-chrome__read_network_requests'];
 // Antigravity usa su subagente de navegador (Chrome DevTools): solo el sitio que toca, sin terminal, sin escribir y sin ejecutar código en la página.
 function argsFlowAgy(t) {
-  const sitio = t.tope ? 'labs.google' : 'aistudio.google.com', guia = t.tope ? 'flow' : 'voz-google';
+  const sitio = t.tope ? 'flow.google.com' : 'aistudio.google.com', guia = t.tope ? 'flow' : 'voz-google';
   const allow = [`execute_url(${sitio})`, `download_url(${sitio})`, 'mcp(chrome_devtools/*)'];
   const deny = ['command(*)', 'write_file(*)', 'read_url(*)', ...['evaluate_script', 'upload_file', 'list_network_requests', 'get_network_request'].map((x) => `mcp(chrome_devtools/${x})`)];
   const pide = `/browser Lee completo .claude/commands/${guia}.md y síguelo con estos argumentos: ${t.id} clip=${t.clip}${t.tope ? ' tope=' + t.tope : ''}. Donde habla de herramientas de Claude en Chrome, usa tu subagente de navegador y pásale todas las reglas, el texto completo y el sitio. No lo lances otra vez si ya se pulsó generar. Termina como pide ese archivo.`;
   return ['-p', pide, '--mode', 'auto', '--output-format', 'stream-json', '--settings', JSON.stringify({ permissions: { allow, deny } })];
 }
 const argsFlow = (t) => t.motor === 'antigravity' ? argsFlowAgy(t) : ['-p', t.tope ? `/flow ${t.id} clip=${t.clip} tope=${t.tope}` : `/voz-google ${t.id} clip=${t.clip}`, '--chrome', '--permission-mode', 'auto', '--permission-prompts', 'none', '--disallowedTools', SIN.join(','), '--output-format', 'stream-json', '--verbose'];
-const esFlow = (x) => /^google flow$/i.test(String(x?.herramienta || '').trim()), esVozGoogle = (x) => /^google ai studio$/i.test(String(x?.herramienta || '').trim());
-// Las dos herramientas piden Google Chrome: con Brave, Edge u otros no se conectan.
+const { esFlow, esVoz: esVozGoogle } = google;
+// Soporta Chrome, Brave, Microsoft Edge, Vivaldi, Opera, Arc y Chromium.
 const hayChrome = () => !!FALSO || sistema.hayChrome();
 const chromeAbierto = () => !!FALSO || sistema.chromeAbierto();
 function cerrarClip(tarea, salida) {
   const dato = (k) => new RegExp('^\\W*' + k + ':\\s*`?(.+?)`?\\W*$', 'mi').exec(salida)?.[1].trim() || '';
-  const creditos = /^\d+/.exec(dato('CREDITOS'))?.[0], nombre = /^[ \t>*`-]*DESCARGA:[ \t]*`?([^`\r\n]+?)`?[ \t]*$/mi.exec(salida)?.[1].trim() || '';
-  let aviso = '';
-  const voz = tarea.fase === 'voz';
+  const voz = tarea.fase === 'voz', TIPOS = voz ? ['.wav', '.mp3', '.m4a', '.ogg'] : ['.mp4', '.mov', '.webm', '.png', '.jpg', '.jpeg', '.webp'];
+  const creditos = /^\d+/.exec(dato('CREDITOS'))?.[0];
+  let nombre = /^[ \t>*`-]*DESCARGA:[ \t]*`?([^`\r\n]+?)`?[ \t]*$/mi.exec(salida)?.[1].trim() || '', aviso = '';
+  // Si el agente olvidó decir el nombre, vale el único archivo de ese tipo que llegó mientras trabajaba.
+  if (!nombre) { const l = listar(DESCARGAS).filter((e) => e.isFile() && TIPOS.includes(path.extname(e.name).toLowerCase()) && info(path.join(DESCARGAS, e.name))?.birthtimeMs >= tarea.desde); if (l.length === 1) nombre = l[0].name; }
   try {
     const p = JSON.parse(leer(archivoPeticion(tarea.id))), x = p.externos[tarea.clip];
     if (nombre) {
       const f = path.join(DESCARGAS, nombre), st = nombre === path.basename(nombre) && info(f), ext = path.extname(nombre).toLowerCase();
       // Solo vale un archivo del tipo pedido que haya llegado a Descargas mientras el agente trabajaba.
-      if (!st || !st.isFile() || !st.size || !(voz ? ['.wav', '.mp3', '.m4a', '.ogg'] : ['.mp4', '.mov', '.webm', '.png', '.jpg', '.jpeg', '.webp']).includes(ext) || Math.max(st.birthtimeMs, st.mtimeMs) < tarea.desde - 2000) aviso = 'No encontré ese archivo en Descargas. Búscalo ahí y súbelo a su recuadro.';
+      if (!st || !st.isFile() || !st.size || !TIPOS.includes(ext) || Math.max(st.birthtimeMs, st.mtimeMs) < tarea.desde - 2000) aviso = 'No encontré ese archivo en Descargas. Búscalo ahí y súbelo a su recuadro.';
       else if (x.archivo) aviso = 'El clip ya tenía un archivo, así que dejé el nuevo en Descargas.';
       else {
         const dir = path.join(EXTERNO, p.marca), base = voz ? 'voz-' + aSlug(tarea.id) : 'flow-' + (aSlug(String(x.titulo || 'clip')) || 'clip');
@@ -621,17 +668,101 @@ function cerrarClip(tarea, salida) {
   anotar(tarea.id, tarea.motor, [`${voz ? 'Voz de Google AI Studio' : `Google Flow, clip ${tarea.clip + 1}`}. ${limpio}`, creditos ? `Créditos gastados: ${creditos}.` : '', aviso].filter(Boolean).join('\n\n'));
 }
 
+// ---------- voces y clips en la ventana de Google del estudio ----------
+// Una sola autorización: el panel los hace en orden, guarda cada archivo en cuanto llega y, con todo listo, el video sigue solo.
+function hacerMaterial(id) {
+  const cambia = (f) => { const p = JSON.parse(leer(archivoPeticion(id))); f(p, p.google ||= {}); p.actualizada = ahora(); guardar(id, p); return p; };
+  const e = google.encargo(id, JSON.parse(leer(archivoPeticion(id))));
+  if (!e.cosas.length) return siguiente();
+  const hijo = google.hacer(e), hechos = [], fallos = [];
+  const tarea = actual = { id, motor: 'google', fase: 'material', clip: e.cosas[0].indice, hijo, desde: Date.now(), actividad: e.cosas[0].tipo === 'voz' ? 'Preparando la voz…' : 'Abriendo la ventana de Google…', detenida: false };
+  let error = '', saldo = null, cerrada = false;
+  google.oir(hijo, (o) => {
+    try {
+      if (o.paso) { tarea.actividad = o.paso; tarea.atencion = !!o.atencion; }
+      if (o.indice !== undefined) tarea.clip = o.indice;
+      if (typeof o.saldo === 'number') saldo = o.saldo;
+      if (o.proyecto) cambia((p, g) => { g.proyecto = o.proyecto; });
+      if (o.hecho !== undefined) { cambia((p, g) => { google.recoger(p, o); g.queda = Math.max(0, (g.queda || 0) - (o.creditos || 0)); g.gastado = (g.gastado || 0) + (o.creditos || 0); if (o.modelo) g.modelo = o.modelo; }); hechos.push(o); }
+      if (o.fallo !== undefined) { if (o.creditos) cambia((p, g) => { g.queda = Math.max(0, (g.queda || 0) - o.creditos); g.gastado = (g.gastado || 0) + o.creditos; }); fallos.push(o); }
+      if (o.error) error = o.error;
+    } catch (x) { error = 'No pude guardar un archivo en la petición: ' + x.message; }
+  });
+  const terminar = () => {
+    if (cerrada) return;
+    cerrada = true;
+    let p = null;
+    try {
+      p = cambia((q, g) => {
+        const nombre = (i) => `«${q.externos[i]?.titulo || 'Clip ' + (i + 1)}»`, gasto = [...hechos, ...fallos].reduce((n, x) => n + (x.creditos || 0), 0);
+        const motivos = [...new Set(fallos.map((x) => x.motivo))], falta = (q.externos || []).some((x) => !x.archivo);
+        q.notas = [...(q.notas || []), { de: 'google', fecha: ahora(), texto: [
+          tarea.detenida && 'Lo detuviste desde el panel. Lo que ya estaba hecho quedó guardado.',
+          hechos.length && `Listo: ${hechos.map((x) => nombre(x.hecho)).join(', ')}.` + (gasto ? ` Créditos de Flow gastados: ${gasto}.${saldo === null ? '' : ` Te quedan ${saldo}.`}` : ''),
+          ...motivos.map((m) => `No se pudo hacer ${fallos.filter((x) => x.motivo === m).map((x) => nombre(x.fallo)).join(', ')}. ${m}`),
+          !tarea.detenida && error && !motivos.includes(error) && 'No pude terminar. ' + error,
+          !hechos.length && !fallos.length && !error && !tarea.detenida && 'La ventana de Google se cerró antes de empezar.',
+          !tarea.detenida && !google.estado().voz && google.pendientes(q).some((x) => x.tipo === 'voz') && 'Falta la voz. Pulsa “Conectar la voz”: es gratis, se hace una sola vez y desde entonces la genero yo.',
+        ].filter(Boolean).join('\n\n').slice(0, 5000) }];
+        q.estado = falta ? 'falta-material' : 'en-proceso';
+      });
+    } catch (x) { console.error('No se pudo cerrar el material de ' + id + ':', x.message); }
+    actual = null;
+    if (p?.estado === 'en-proceso' && p.google.sigue && !tarea.detenida) cola.unshift({ id, ...p.google.sigue });
+    siguiente();
+  };
+  hijo.on('error', (x) => { error = x.message; terminar(); });
+  hijo.on('close', terminar);
+}
+// Si a quien construye el video le falta algo que el panel puede hacer, se hace sin volver a preguntar: la voz siempre, porque es
+// gratis; los clips, solo si queda algo de los créditos que ya autorizó el usuario en esta petición.
+function completarSolo(id, { motor, equipo, modelos: usados }) {
+  let p; try { p = JSON.parse(leer(archivoPeticion(id))); } catch { return; }
+  const g = p.google ||= {}, listas = google.listas(p);
+  if (p.estado !== 'falta-material' || !listas.length || (g.rondas || 0) >= 3 || (google.ocupada() && listas.some((x) => x.tipo === 'clip'))) return;
+  g.sigue ||= { motor: equipo ? 'equipo' : motor, equipo: equipo || null, modelos: usados };
+  g.rondas = (g.rondas || 0) + 1; p.estado = 'en-proceso';
+  guardar(id, p);
+  cola.unshift({ id, material: true });
+}
+
+// ---------- cuando se acaba el plan de la IA ----------
+// Nadie tiene que estar pendiente: el panel espera a que el plan se renueve y sigue solo donde iba, aunque se haya reiniciado.
+const SIN_PLAN = /hit your [^·]*limit/i, PULSO = FALSO ? 300 : 20000;
+const renueva = (motivo) => require('./consumo').reinicio(/resets ([^·]*)/i.exec(motivo)?.[1]) || Date.now() + 30 * 60000;
+const aLas = (t) => { const d = new Date(t), h = d.toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' }); return d.toDateString() === new Date().toDateString() ? 'a las ' + h : `el ${d.toLocaleDateString('es-MX', { day: 'numeric', month: 'long' })} a las ${h}`; };
+function esperarPlan(id, turno, motivo) {
+  const t = renueva(motivo), p = JSON.parse(leer(archivoPeticion(id)));
+  p.reanuda = { a: FALSO ? Date.now() + 700 : t + 90000, turno: { motor: turno.motor, equipo: turno.equipo, modelos: turno.modelos, fase: turno.fase } };
+  p.notas = [...(p.notas || []), { de: 'panel', fecha: ahora(), texto: `Se acabó por ahora tu plan de ${MOTORES[turno.equipo && turno.fase ? turno.equipo[FASES[turno.fase]] : turno.motor]?.nombre || 'la IA'}. Se renueva ${aLas(t)} y entonces sigo solo donde iba. No tienes que hacer nada; deja el panel abierto.` }];
+  p.actualizada = ahora();
+  guardar(id, p);
+}
+setInterval(() => {
+  for (const e of listar(PETICIONES)) {
+    if (!e.name.endsWith('.json')) continue;
+    const id = e.name.slice(0, -5);
+    let p; try { p = JSON.parse(leer(path.join(PETICIONES, e.name))); } catch { continue; }
+    if (!(p.reanuda?.a <= Date.now()) || actual?.id === id || enCola(id)) continue;
+    const { turno } = p.reanuda; delete p.reanuda; guardar(id, p);
+    cola.push({ id, ...turno });
+    siguiente();
+  }
+}, PULSO).unref();
+
 // ---------- copys con hashtags de una entrega ----------
 // El agente solo lee y responde un JSON; el panel lo comprueba y lo guarda. No publica nada.
 const fallosCopys = new Map();
 const LEE = [...SIN.filter((x) => !['Glob', 'Grep'].includes(x)), 'Skill'];
-function argsCopys(t) {
-  const pide = `Lee completo .claude/commands/copys.md y síguelo con este encargo: ${t.encargo}`;
-  if (t.motor === 'codex') return ['exec', '--json', '--skip-git-repo-check', '--ignore-user-config', '--sandbox', 'read-only', '-c', 'approval_policy="never"', pide];
-  if (t.motor === 'opencode') return ['run', '--format', 'json', pide];
-  if (t.motor === 'antigravity') return ['-p', pide, '--mode', 'auto', '--output-format', 'stream-json', '--settings', JSON.stringify({ permissions: { deny: ['command(*)', 'write_file(*)', 'read_url(*)'] } })];
-  return ['-p', pide, '--permission-mode', 'auto', '--permission-prompts', 'none', '--disallowedTools', LEE.join(','), '--output-format', 'stream-json', '--verbose'];
+// Agentes que no tocan nada: solo leen y contestan. Con `web`, al revés: salen a internet y no pueden leer nada de esta PC.
+const LEE_WEB = [...SIN.filter((x) => !/^Web/.test(x)), 'Read', 'Skill'];
+function argsLee(motor, pide, web) {
+  if (motor === 'codex') return ['exec', '--json', '--skip-git-repo-check', '--ignore-user-config', '--sandbox', 'read-only', '-c', 'approval_policy="never"', ...(web ? ['-c', 'web_search="live"'] : []), pide];
+  if (motor === 'opencode') return ['run', '--format', 'json', pide];
+  if (motor === 'antigravity') return ['-p', pide, '--mode', 'auto', '--output-format', 'stream-json', '--settings', JSON.stringify({ permissions: { deny: ['command(*)', 'write_file(*)', web ? 'read_file(*)' : 'read_url(*)'] } })];
+  return ['-p', pide, '--permission-mode', 'auto', '--permission-prompts', 'none', '--disallowedTools', (web ? LEE_WEB : LEE).join(','), ...(web ? ['--strict-mcp-config'] : []), '--output-format', 'stream-json', '--verbose'];
 }
+const argsCopys = (t) => argsLee(t.motor, `Lee completo .claude/commands/copys.md y síguelo con este encargo: ${t.encargo}`);
 const correr = (exe, args) => new Promise((si) => { const p = spawn(exe, args, { windowsHide: true, timeout: 60000 }); let s = ''; p.stdout.on('data', (d) => { s += d; }); p.stderr.resume(); p.on('error', () => si('')); p.on('close', (c) => si(c === 0 ? s || 'ok' : '')); });
 // Ocho fotogramas repartidos por todo el video, para que el agente vea de qué trata.
 async function hojaDe(v, base) {
@@ -683,6 +814,18 @@ function cerrarCopys(turno, salida) {
     fs.renameSync(f + '.tmp', f);
   } catch (e) { fallosCopys.set(turno.copys, 'No pude guardarlos: ' + e.message); }
 }
+// ---------- buscar skills con la IA ----------
+// Trabaja desde una carpeta vacía fuera del estudio y recibe todo en el mensaje: ni las marcas ni las peticiones salen de aquí.
+const AFUERA = path.join(os.tmpdir(), 'estudio-video-ia-busqueda');
+async function pedirSkills(q, motor, ms) {
+  const id = 'skills:ia';
+  if (actual?.id === id || enCola(id) || preparando.has(id)) throw fallo(409, 'Ya hay una búsqueda en marcha.');
+  preparando.add(id);
+  try { const e = await descubrir.encargo(q); cola.push({ id, busca: e.busca, mensaje: e.mensaje, motor, modelos: modelos.limpiar(ms) }); } finally { preparando.delete(id); }
+  const espera = !!actual;
+  siguiente();
+  return { espera };
+}
 // Si la petición pidió copys, se escriben solos al entregar el final (una vez por video).
 function copysAlEntregar(id, turno, desde) {
   let p; try { p = JSON.parse(leer(archivoPeticion(id))); } catch { return; }
@@ -694,24 +837,35 @@ function copysAlEntregar(id, turno, desde) {
 
 function siguiente() {
   if (actual || !cola.length) return;
-  const turno = cola.shift(), { id, equipo } = turno, copys = turno.copys;
-  const anota = (m, t) => { if (copys) fallosCopys.set(copys, t); else anotar(id, m, t); };
-  if (!copys && !fs.existsSync(path.join(PETICIONES, id + '.json'))) return siguiente();
+  const turno = cola.shift(), { id, equipo, busca } = turno, copys = turno.copys, aparte = copys || busca; // aparte: no es el trabajo de una petición
+  const anota = (m, t) => { if (copys) fallosCopys.set(copys, t); else if (busca) descubrir.fallo(t); else anotar(id, m, t); };
+  if (!aparte && !fs.existsSync(path.join(PETICIONES, id + '.json'))) return siguiente();
+  if (turno.material) { try { return hacerMaterial(id); } catch (e) { actual = null; anotar(id, 'google', 'No pude empezar: ' + e.message); return siguiente(); } }
   let fase = '';
   const flow = turno.clip !== undefined;
+  if (!aparte && !flow && !turno.leidos) { const faltan = enlacesPorLeer(id); if (faltan.length) return leerEnlaces(turno, faltan); }
   try {
     if (copys) fase = 'copys';
+    else if (busca) fase = 'skills';
     else if (flow) fase = turno.tope ? 'flow' : 'voz';
     else if (turno.fase) { const p = JSON.parse(leer(archivoPeticion(id))); p.fase = fase = turno.fase; guardar(id, p); } else fase = preparar(id, equipo);
   } catch (e) { console.error('No se pudo preparar ' + id + ':', e.message); return siguiente(); }
   const motor = equipo ? equipo[FASES[fase] || 'guion'] : turno.motor;
   const M = MOTORES[motor], cmd = programa(motor);
   if (!cmd) { anota(motor, 'No pude empezar: ' + M.nombre + ' no está instalado en esta PC.'); return siguiente(); }
-  const antes = copys ? 0 : notasAgente(id), entrada = fotoEntrada();
+  const antes = aparte ? 0 : notasAgente(id), entrada = fotoEntrada();
   const log = fs.createWriteStream(path.join(REGISTROS, `${id.replace(/[^\w-]+/g, '-')}_${motor}_${Date.now()}.log`));
   log.on('error', () => {});
-  const hijo = spawn(cmd[0], [...cmd.slice(1), ...(copys ? argsCopys(turno) : flow ? argsFlow(turno) : M.args(id, equipo && fase)), ...modelos.args(motor, turno.modelos)], { cwd: RAIZ, env: entorno(M.env?.(fase)), stdio: ['ignore', 'pipe', 'pipe'], ...sistema.GRUPO });
-  const tarea = actual = { id, motor, fase: equipo || flow || copys ? fase : '', clip: turno.clip, copys, modelo: turno.modelos?.[motor] || '', hijo, desde: Date.now(), actividad: 'Arrancando…', detenida: false, final: null, ultimo: '' };
+  if (flow && !FALSO) {
+    if (motor === 'claude') sistema.prepararPuenteClaude();
+    else if (motor === 'antigravity') sistema.prepararPuenteDevTools();
+  }
+  if (busca) fs.mkdirSync(AFUERA, { recursive: true });
+  let quiere = { usar: [], evitar: [] };
+  if (!aparte) try { quiere = skills.paraTrabajo(JSON.parse(leer(archivoPeticion(id))).skills); } catch (e) { console.error('No pude leer las skills de ' + id + ':', e.message); }
+  const hijo = spawn(cmd[0], [...cmd.slice(1), ...(copys ? argsCopys(turno) : busca ? argsLee(motor, turno.mensaje, true) : flow ? argsFlow(turno) : M.args(id, equipo && fase, quiere)), ...modelos.args(motor, turno.modelos)], { cwd: busca ? AFUERA : RAIZ, env: entorno(M.env?.(fase, quiere)), stdio: ['ignore', 'pipe', 'pipe'], ...sistema.GRUPO });
+  if (flow && motor === 'claude' && !FALSO) setTimeout(() => sistema.prepararPuenteClaude(), 2500).unref();
+  const tarea = actual = { id, motor, fase: equipo || flow || aparte ? fase : '', clip: turno.clip, copys, busca, modelo: turno.modelos?.[motor] || '', hijo, desde: Date.now(), actividad: 'Arrancando…', detenida: false, final: null, ultimo: '', rastro: flow || aparte ? null : skills.rastreador() };
   let resto = '', errores = '', cerrada = false;
   hijo.stdout.setEncoding('utf8').on('data', (t) => {
     log.write(t);
@@ -719,7 +873,8 @@ function siguiente() {
     resto = lineas.pop();
     for (const l of lineas) {
       if (l.includes('"tool_use"')) tarea.empezo = true;
-      try { tarea.actividad = M.leer(JSON.parse(l), tarea) || tarea.actividad; } catch { /* línea que no es JSON */ }
+      let ev; try { ev = JSON.parse(l); } catch { continue; } // línea que no es JSON
+      try { tarea.actividad = M.leer(ev, tarea) || tarea.actividad; tarea.rastro?.mirar(ev); } catch { /* un aviso con otra forma no detiene el trabajo */ }
     }
   });
   hijo.stderr.setEncoding('utf8').on('data', (t) => { log.write(t); errores = (errores + t).slice(-1500); });
@@ -729,26 +884,32 @@ function siguiente() {
     log.end();
     const salida = String(tarea.final?.texto || '').trim();
     // Modelo no disponible: solo se repite con otro si no llegó a hacer nada, para no duplicar trabajo ni créditos.
-    const sin = motor === 'claude' && !tarea.detenida && tarea.final?.error ? modelos.fallo(tarea.modelo, salida) : null;
+    const plan = !tarea.detenida && !!tarea.final?.error && SIN_PLAN.test(salida);
+    const sin = motor === 'claude' && !plan && !tarea.detenida && tarea.final?.error ? modelos.fallo(tarea.modelo, salida) : null;
     const relevo = sin && !tarea.empezo ? sin.relevo : '';
     if (tarea.detenida) anota(motor, 'Detenido desde el panel. Lo que ya se había hecho sigue guardado.');
+    else if (plan && !flow && !aparte) esperarPlan(id, { ...turno, fase }, salida);
+    else if (plan) anota(motor, `No pude terminar: se acabó por ahora tu plan de ${M.nombre}. Se renueva ${aLas(renueva(salida))}`);
     else if (relevo) {
-      if (!copys) anotar(id, motor, `${modelos.nombre(tarea.modelo)}: ${sin.aviso.toLowerCase()}. Sigo con ${modelos.nombre(relevo)}.`);
-      cola.unshift({ ...turno, fase: flow || copys ? undefined : fase, modelos: { ...turno.modelos, claude: relevo } });
+      if (!aparte) anotar(id, motor, `${modelos.nombre(tarea.modelo)}: ${sin.aviso.toLowerCase()}. Sigo con ${modelos.nombre(relevo)}.`);
+      cola.unshift({ ...turno, fase: flow || aparte ? undefined : fase, modelos: { ...turno.modelos, claude: relevo } });
     } else if (sin) anota(motor, `No pude terminar: ${modelos.nombre(tarea.modelo)}, ${sin.aviso.toLowerCase()}. Elige otro modelo en Inicio y pulsa “Empezar ya”.`);
     else if (codigo !== 0 || !tarea.final || tarea.final.error) {
       const motivo = salida || errores.trim() || 'Terminó sin dar respuesta (código ' + codigo + ').';
       anota(motor, 'No pude terminar. ' + motivo + (/log ?in|authenticat|oauth|401/i.test(motivo) ? '\n\nParece que falta iniciar sesión en ' + M.nombre + '. Elígelo en Inicio y pulsa “Cómo activarlo”.' : ''));
     } else if (copys) cerrarCopys(turno, salida);
+    else if (busca) descubrir.cerrar(busca, motor, salida);
     else if (flow) cerrarClip(tarea, salida);
     else if (notasAgente(id) === antes && salida) anotar(id, motor, salida);
     const despues = fotoEntrada();
     const tocados = [...entrada].filter(([f, v]) => despues.get(f) !== v).map(([f]) => f);
     if (tocados.length) anota(motor, 'ATENCIÓN: durante este trabajo cambiaron o desaparecieron archivos de entrada/. Revísalos:\n' + tocados.slice(0, 30).join('\n'));
-    const bien = !flow && !copys && !tarea.detenida && codigo === 0 && tarea.final && !tarea.final.error;
+    const sano = !tarea.detenida && codigo === 0 && tarea.final && !tarea.final.error, bien = !flow && !aparte && sano;
+    if (sano && motor === 'claude') modelos.bien(tarea.modelo);
+    if (tarea.rastro && !relevo) anotarUsadas(id, tarea.rastro.lista(motor, fase));
     if (bien) cerrarFase(id, fase, equipo, tarea.desde, turno.modelos);
     actual = null;
-    if (bien) copysAlEntregar(id, turno, tarea.desde);
+    if (bien) { skillsAlEntregar(id, tarea.desde); copysAlEntregar(id, turno, tarea.desde); if (!enCola(id)) completarSolo(id, turno); }
     siguiente();
   };
   hijo.on('error', (e) => { errores = e.message; terminar(-1); });
@@ -756,7 +917,26 @@ function siguiente() {
 }
 const enCola = (id) => cola.some((x) => x.id === id);
 
-const matar = () => sistema.detener(actual?.hijo);
+// ---------- enlaces de referencia ----------
+// Antes de llamar a la IA, el panel abre los enlaces que todavía no ha visto. Después la petición sigue sola, se hayan podido leer o no.
+function enlacesPorLeer(id) {
+  try {
+    const p = JSON.parse(leer(archivoPeticion(id)));
+    if (!Array.isArray(p.enlaces)) { enlaces.suma(p, ''); if (p.enlaces) guardar(id, p); }
+    return enlaces.faltan(p);
+  } catch (e) { console.error('No pude ver los enlaces de ' + id + ':', e.message); return []; }
+}
+function leerEnlaces(turno, urls) {
+  const tarea = actual = { id: turno.id, motor: 'panel', fase: 'enlaces', urls, desde: Date.now(), actividad: urls.length > 1 ? `Abro ${urls.length} enlaces y saco cuadros de cada uno…` : 'Lo abro y saco cuadros para que la IA lo vea…', detenida: false };
+  Promise.all(urls.map(enlaces.leer)).then(() => {
+    actual = null;
+    if (!tarea.detenida) cola.unshift({ ...turno, leidos: true });
+    siguiente();
+  });
+}
+
+// La ventana de Google se cierra sola, y bien, en cuanto termina el programa que la maneja.
+const matar = () => (actual?.fase === 'material' ? actual.hijo.kill() : actual?.fase === 'enlaces' ? enlaces.parar(actual.urls) : sistema.detener(actual?.hijo));
 // Fuera de Windows el agente va en su propio grupo: al cerrar el panel hay que detenerlo a mano.
 if (!sistema.WIN) for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => { matar(); process.exit(0); });
 for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) process.on(s, () => { matar(); process.exit(0); });
@@ -787,17 +967,55 @@ function mover(d, fuera) {
 }
 // OpenCode puede usar modelos locales o de otras empresas: nunca se elige uno por el usuario.
 function exigirModelo(ias, ms) { if (ias.includes('opencode') && !modelos.limpiar(ms).opencode) throw fallo(400, 'Elige primero un modelo de OpenCode.'); }
+// Quién hará el video, ya comprobado.
+function conQuien(d) {
+  const equipo = d.motor === 'equipo' ? Object.fromEntries(PUESTOS.map((x) => [x, d.equipo?.[x]])) : null;
+  for (const m of equipo ? Object.values(equipo) : [d.motor]) {
+    if (typeof m !== 'string' || !Object.hasOwn(MOTORES, m)) throw fallo(400, 'Elige con quién trabajar.');
+    if (!programa(m)) throw fallo(409, 'Falta instalar ' + MOTORES[m].nombre + ' en esta PC.');
+  }
+  exigirModelo(equipo ? Object.values(equipo) : [d.motor], d.modelos);
+  return { motor: d.motor, equipo, modelos: modelos.limpiar(d.modelos) };
+}
+const libreDe = (id) => { if (actual?.id === id || enCola(id)) throw fallo(409, 'Esta petición ya está en marcha.'); };
 const acciones = {
   empezar(d) {
     archivoPeticion(d.id);
-    const equipo = d.motor === 'equipo' ? Object.fromEntries(PUESTOS.map((x) => [x, d.equipo?.[x]])) : null;
-    for (const m of equipo ? Object.values(equipo) : [d.motor]) {
-      if (typeof m !== 'string' || !Object.hasOwn(MOTORES, m)) throw fallo(400, 'Elige con quién trabajar.');
-      if (!programa(m)) throw fallo(409, 'Falta instalar ' + MOTORES[m].nombre + ' en esta PC.');
-    }
-    exigirModelo(equipo ? Object.values(equipo) : [d.motor], d.modelos);
-    if (actual?.id === d.id || enCola(d.id)) throw fallo(409, 'Esta petición ya está en marcha.');
-    cola.push({ id: d.id, motor: d.motor, equipo, modelos: modelos.limpiar(d.modelos) });
+    const quien = conQuien(d);
+    libreDe(d.id);
+    cola.push({ id: d.id, ...quien });
+    const espera = !!actual;
+    siguiente();
+    return { espera };
+  },
+  // Abre la ventana del estudio para que el usuario inicie sesión en Google. El panel nunca ve la contraseña.
+  conectar() {
+    if (actual?.fase === 'material') throw fallo(409, 'La ventana de Google está trabajando. Espera a que termine.');
+    return google.conectar();
+  },
+  // La clave gratis de la voz: se comprueba, se guarda en este equipo y no se vuelve a enseñar.
+  vozConectar: (d) => google.conectarVoz(d.clave),
+  vozQuitar() { google.quitarVoz(); return {}; },
+  // Una pulsación autoriza todas las voces y clips que falten, hasta un total de créditos. `sigue`: quién continúa el video después.
+  material(d) {
+    const p = JSON.parse(leer(archivoPeticion(d.id))), faltan = google.pendientes(p), clips = faltan.some((x) => x.tipo === 'clip'), tope = clips ? Number(d.tope) : 0;
+    if (!faltan.length) throw fallo(409, 'No falta nada que el estudio pueda hacer solo.');
+    if (tope !== 0 && (!Number.isInteger(tope) || tope < 1 || tope > 5000)) throw fallo(400, 'Escribe un máximo de créditos entre 1 y 5000.');
+    if (clips && !tope) throw fallo(400, 'Escribe el máximo de créditos que se pueden gastar.');
+    if (clips && google.ocupada()) throw fallo(409, 'Termina primero de iniciar sesión y cierra esa ventana.');
+    if (clips && !google.estado().conectado) throw fallo(409, 'Conecta primero tu cuenta de Google.');
+    if (!clips && !google.estado().voz) throw fallo(409, 'Conecta primero la voz de Google. Es gratis y se hace una sola vez.');
+    libreDe(d.id);
+    const sigue = d.sigue ? conQuien(d.sigue) : null, dicho = texto(d.nota, 3000);
+    // El mismo botón aprueba el guion. Sobre una prueba, pide rehacerla con las piezas nuevas.
+    const nota = p.estado !== 'por-aprobar' ? dicho : p.propuesta === 'prueba' ? `Cambios: usa las piezas nuevas (${faltan.map((x) => `«${x.x.titulo || x.indice + 1}»`).join(', ')}) y saca otra prueba. ${dicho}`.trim() : ('Aprobado. ' + dicho).trim();
+    if (nota) { p.notas = [...(p.notas || []), { de: 'usuario', fecha: ahora(), texto: nota }]; delete p.sugerencias; enlaces.suma(p, nota); }
+    delete p.reanuda;
+    p.google = { ...p.google, queda: tope, calidad: d.calidad === 'mejor' ? 'mejor' : 'barato', rondas: 0, sigue };
+    if (d.calidad !== p.google.antes) { delete p.google.modelo; p.google.antes = d.calidad; } // otra calidad: se vuelve a elegir modelo
+    p.estado = 'en-proceso'; p.actualizada = ahora();
+    guardar(d.id, p);
+    cola.push({ id: d.id, material: true });
     const espera = !!actual;
     siguiente();
     return { espera };
@@ -806,15 +1024,28 @@ const acciones = {
   flow(d) {
     const p = JSON.parse(leer(archivoPeticion(d.id))), clip = Number(d.indice);
     const x = Number.isInteger(clip) && Array.isArray(p.externos) && p.externos[clip], voz = esVozGoogle(x), tope = voz ? 0 : Number(d.tope);
-    if (!x || !(voz || esFlow(x)) || !x.prompt) throw fallo(404, 'Eso no se puede generar con tu Chrome.');
+    if (!x || !(voz || esFlow(x)) || !x.prompt) throw fallo(404, 'Eso no se puede generar con tu navegador.');
     if (p.estado !== 'falta-material') throw fallo(409, 'Esta petición ya no espera material.');
     if (x.archivo) throw fallo(409, 'Ese clip ya tiene archivo. Quítalo primero con “Cambiar”.');
     if (!voz && (!Number.isInteger(tope) || tope < 1 || tope > 1000)) throw fallo(400, 'Escribe un tope de créditos entre 1 y 1000.');
     if ([actual, ...cola].some((t) => t?.id === d.id && (t.clip === undefined || t.clip === clip))) throw fallo(409, 'Ya está en marcha.');
     const motor = d.motor === 'antigravity' ? 'antigravity' : 'claude';
     if (!programa(motor)) throw fallo(409, `Falta instalar ${MOTORES[motor].nombre} en esta PC.`);
-    if (!hayChrome()) throw fallo(409, 'Falta instalar Google Chrome. Brave y Edge no sirven para esto.');
-    if (!chromeAbierto()) throw fallo(409, 'Abre Chrome en la PC y vuelve a pulsar.');
+    if (!hayChrome()) throw fallo(409, 'Falta instalar un navegador compatible (Chrome, Brave, Edge, Vivaldi…).');
+    if (!chromeAbierto()) {
+      const nombres = sistema.navegadores().map((n) => n.nombre).join(' o ') || 'tu navegador';
+      throw fallo(409, `Abre ${nombres} en la PC con tu sesión iniciada y vuelve a pulsar.`);
+    }
+    if (!FALSO) {
+      if (motor === 'claude') sistema.prepararPuenteClaude();
+      else if (motor === 'antigravity') {
+        const dt = sistema.prepararPuenteDevTools();
+        if (!dt.ok) {
+          const ej = dt.abiertos[0] || sistema.navegadores()[0];
+          throw fallo(409, `Activa primero “Allow remote debugging” en ${ej ? ej.inspect + ' dentro de ' + ej.nombre : 'tu navegador'} y vuelve a pulsar.`);
+        }
+      }
+    }
     cola.push({ id: d.id, motor, clip, tope, modelos: modelos.limpiar(d.modelos) });
     const espera = !!actual;
     siguiente();
@@ -829,12 +1060,23 @@ const acciones = {
     exigirModelo([d.motor], d.modelos);
     return pedirCopys(d.clave, { redes, indicaciones: texto(d.indicaciones, 1000), motor: d.motor, modelos: d.modelos });
   },
+  // Skills de otras personas. La primera es al instante y no usa la IA; la segunda gasta un poco del plan. Ninguna instala nada.
+  skillsBuscar: (d) => descubrir.buscar(d.q),
+  skillsIA(d) {
+    if (typeof d.motor !== 'string' || !Object.hasOwn(MOTORES, d.motor)) throw fallo(400, 'Elige con quién trabajar.');
+    if (!programa(d.motor)) throw fallo(409, 'Falta instalar ' + MOTORES[d.motor].nombre + ' en esta PC.');
+    exigirModelo([d.motor], d.modelos);
+    return pedirSkills(d.q, d.motor, d.modelos);
+  },
+  // Abre un enlace de referencia y cuenta qué se pudo ver. No descarga el video ni usa la sesión de nadie.
+  enlace: enlaces.mirar,
   probarmodelo: (d) => modelos.probar(d.modelo),
   // Vuelve a leer los modelos de OpenCode, por si el usuario acaba de conectar otro proveedor.
   releermodelos: async () => { await modelos.releer(); return {}; },
   detener(d) {
     if (actual?.id === d.id) { actual.detenida = true; actual.actividad = 'Deteniendo…'; matar(); }
-    else cola = cola.filter((x) => x.id !== d.id);
+    else if (enCola(d.id)) cola = cola.filter((x) => x.id !== d.id);
+    else { const p = JSON.parse(leer(archivoPeticion(d.id))); delete p.reanuda; guardar(d.id, p); } // ya no espera a que se renueve el plan
     return {};
   },
   crear(d) {
@@ -847,9 +1089,10 @@ const acciones = {
     const p = JSON.parse(leer(archivoPeticion(d.id)));
     if (d.campos) Object.assign(p, camposPeticion(d.campos));
     if (d.versiones) p.versiones = versionesDe(d.versiones);
-    if (ESTADOS.includes(d.estado)) p.estado = d.estado;
+    if (d.skills) p.skills = skills.elegidas(d.skills);
+    if (ESTADOS.includes(d.estado)) { p.estado = d.estado; delete p.reanuda; }
     const nota = texto(d.nota, 3000);
-    if (nota) { p.notas = [...(p.notas || []), { de: 'usuario', fecha: ahora(), texto: nota }]; delete p.sugerencias; }
+    if (nota) { p.notas = [...(p.notas || []), { de: 'usuario', fecha: ahora(), texto: nota }]; delete p.sugerencias; enlaces.suma(p, nota); }
     p.actualizada = ahora();
     guardar(d.id, p);
     return { id: d.id };
@@ -987,10 +1230,15 @@ const servidor = http.createServer(async (req, res) => {
     if (Object.hasOwn(ESTATICOS, url.pathname)) return enviarArchivo(req, res, path.join(__dirname, url.pathname.slice(1)), ESTATICOS[url.pathname], 'no-store');
     if (url.pathname === '/api/guia') return json(res, 200, { edicion: leer(path.join(RAIZ, 'docs/GUIA-EDICION.md')) });
     if (url.pathname === '/api/consumo') return json(res, 200, await consumo(url.searchParams.has('ya')));
-    if (url.pathname === '/api/equipo') return json(res, 200, await sistema.revisar());
+    if (url.pathname === '/api/equipo') return json(res, 200, [...await sistema.revisar(), ...google.revisar()]);
     if (url.pathname === '/api/estado') return json(res, 200, estado());
     if (url.pathname === '/api/skill') return json(res, 200, skills.ver(url.searchParams.get('id')));
     if (url.pathname === '/api/borrador') return json(res, 200, verBorrador(url.searchParams.get('id')));
+    if (url.pathname === '/enlace') {
+      const f = enlaces.portada(url.searchParams.get('id'));
+      if (!f) throw fallo(404, 'Sin portada.');
+      return enviarArchivo(req, res, f, 'image/jpeg', 'no-cache');
+    }
     if (url.pathname === '/media' || url.pathname === '/mini') {
       const f = rutaSegura(url.searchParams.get('r'));
       if (!f || !clase(f) || !info(f).isFile()) throw fallo(404, 'No encuentro ese archivo.');
@@ -1012,4 +1260,5 @@ servidor.on('error', (e) => {
   console.log(`El puerto ${PUERTO} ya está en uso: seguramente el panel ya está abierto.`);
   abrir();
 });
+sistema.buscaBlender(); // decide si se ofrece “Escenas 3D” al pedir un video
 servidor.listen(PUERTO, '127.0.0.1', () => { console.log(`Panel del estudio: http://localhost:${PUERTO}\nCierra esta ventana para apagarlo.`); abrir(); });

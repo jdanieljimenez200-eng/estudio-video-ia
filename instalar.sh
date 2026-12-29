@@ -48,7 +48,7 @@ falta "Python 3.10 o superior" "Revisa y guarda los videos." hay_python https://
 falta "FFmpeg" "Corta y convierte videos." hay_ffmpeg https://ffmpeg.org/download.html ffmpeg ffmpeg - ffmpeg
 falta "Git" "Descarga las guías para la IA." hay_git https://git-scm.com git git git git
 
-node instalador/preparar.mjs "$(python_bueno)" || exit 1
+node instalador/preparar.mjs "$(python_bueno)" $([ "$SI" = 1 ] && echo --si) || exit 1
 printf '\nPara abrirlo otro día: bash abrir-panel.sh\n'
 [ "$ABRIR" = 1 ] && exec bash abrir-panel.sh
 exit 0

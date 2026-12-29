@@ -2,7 +2,12 @@
 
 - [Tu primer video](#tu-primer-video)
 - [Sugerencias al escribir](#sugerencias-al-escribir)
+- [Un enlace como referencia](#un-enlace-como-referencia)
+- [El sonido](#el-sonido)
+- [Las escenas 3D](#las-escenas-3d)
+- [La voz y los clips de Google](#la-voz-y-los-clips-de-google)
 - [Elegir la IA](#elegir-la-ia)
+- [Las skills](#las-skills)
 - [Cuánto cuesta](#cuánto-cuesta)
 - [Tus archivos y tu privacidad](#tus-archivos-y-tu-privacidad)
 - [Actualizar](#actualizar)
@@ -35,6 +40,67 @@ Las cajas de texto vacías te proponen algo en gris: lo que tienes pendiente, id
 
 En el celular, usa los botones “Usar” y “Otra”.
 
+## Un enlace como referencia
+
+¿Viste un video que te gustó? Pega su enlace en **Enlaces de referencia** al crear la petición, o escríbelo dentro de la idea. El estudio lo
+abre en un navegador invisible, sin tu sesión, y te enseña qué pudo ver. Tarda entre 10 y 40 segundos.
+
+| Enlace | Qué ve la IA |
+|---|---|
+| TikTok, Instagram y Facebook | Cuadros de todo el video, su descripción y, en TikTok, sus subtítulos si los tiene |
+| YouTube y Shorts | Cuadros de todo el video y su transcripción, si la tiene |
+| Una página o tienda | El texto y capturas |
+
+- Escribe también qué te gustó: “quiero ese ritmo”, “un arranque así”.
+- Caben 8 por petición. En la respuesta a un guion o una prueba puedes pegar más.
+- Es solo inspiración: no copia el guion, la música ni las imágenes, no descarga el video y no oye el sonido.
+- La IA que elijas tiene que poder ver imágenes. Si no, solo aprovecha el texto.
+- Lo privado, o lo que pide iniciar sesión, no se puede ver. Si una red cambia su página, puede dejar de funcionar por un tiempo.
+- Para **editar** un video tuyo no sirve el enlace: copia el archivo en `entrada/`.
+
+## El sonido
+
+La mezcla se hace sola en cada video: la música deja hueco a la voz, los efectos caen en el cuadro donde se mueve la imagen y el volumen
+queda a −14 LUFS, el habitual en redes. Al abrir una entrega verás el apartado **Sonido** con lo que está bien y lo que se puede mejorar;
+“Pedir que lo arregle” crea la petición. Cuántos efectos lleva lo eliges en cada petición.
+
+**Efectos nuevos (opcional).** Con [Earshot](https://github.com/Leonxlnx/earshot) la IA crea los que falten en tu computadora, sin internet y
+con uso comercial libre. Ocupa unos 400 MB. El instalador te pregunta si lo quieres; para añadirlo después, abre una terminal en la carpeta
+del estudio:
+
+```
+node instalador/preparar.mjs --efectos
+```
+
+## Las escenas 3D
+
+Con [Blender](https://www.blender.org) la IA arma tomas de estudio: un frasco de vidrio, tu logo en metal, un título con volumen o la foto
+de tu producto sobre un pedestal. Blender las calcula sin abrir ventanas y FFmpeg las convierte en video. En cada petición eliges si las
+quieres, en **Escenas 3D**.
+
+Es gratis y no usa internet, pero tu computadora trabaja. Las fotos para elegir la luz salen en segundos. El video final tarda más: 8
+segundos de vidrio tardaron media hora en una portátil con una NVIDIA RTX 3050. Sin tarjeta gráfica pueden ser muchas horas.
+
+El instalador te pregunta si lo quieres (descarga unos 400 MB y ocupa 1 GB). Para añadirlo después:
+
+```
+node instalador/preparar.mjs --blender
+```
+
+Si ya tienes Blender 5.2 o superior instalado, el estudio usa ese. En Linux puede pedir librerías del sistema: en Ubuntu o Debian,
+`sudo apt install libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libegl1 libsm6 libxkbcommon0`.
+
+## La voz y los clips de Google
+
+El estudio los genera solo: tú conectas tu cuenta una vez, pones un máximo de créditos y apruebas.
+
+- **Clips de Google Flow.** Al pulsar **Conectar con Google** se abre una ventana aparte, solo para el estudio. Inicia sesión y ciérrala.
+  Necesitas Chrome, Brave, Edge u otro navegador parecido. Si Google pide comprobar que eres una persona, el estudio espera a que lo hagas tú.
+- **Voz de Google.** Usa una clave gratuita que creas en [Google AI Studio](https://aistudio.google.com/apikey) y pegas en el panel.
+  Mientras no actives la facturación, Google no puede cobrarte por ella. Tiene un límite diario.
+
+El estudio trabaja como un programa y no lo disimula. Google puede cambiar sus páginas o limitar las cuentas que se manejan así.
+
 ## Elegir la IA
 
 | IA | Qué necesitas | Ten en cuenta |
@@ -61,13 +127,31 @@ Elige tu proveedor en la lista y sigue los pasos. Para modelos de tu computadora
 Construir un video exige leer mucho y encadenar muchos pasos. Los modelos pequeños sirven para copys o ideas, pero suelen quedarse a medias
 con un video completo.
 
+## Las skills
+
+Una skill es una receta que la IA lee antes de trabajar: cómo poner subtítulos, animar un título o escribir un gancho. El estudio trae
+varias y puedes añadir más.
+
+- **Cuáles se usaron.** En **Skills → En cada video**, o al abrir una entrega. El panel anota solo las que la IA abrió de verdad. Los videos
+  hechos con la versión 1.0.0 salen sin registro.
+- **Elegir en un video.** En la petición, “Elegir skills” te deja marcar “Usar” (hasta cinco) o “No usar”. El resto lo decide la IA.
+- **Apagar una siempre.** En **Skills → Mis skills**, con su interruptor. Las básicas se quedan encendidas porque sin ellas no hay video.
+- **Encontrar más.** En **Skills → Descubrir**, “Buscar” mira en GitHub y en [skills.sh](https://skills.sh) al momento, aunque recuerdes el
+  nombre a medias. “Que la busque la IA” tarda cerca de un minuto, gasta un poco de tu plan y te explica cada una en español.
+
+Las que no quieres quedan bloqueadas en Claude, Antigravity y OpenCode. Con Codex, casi todas las que trae el estudio solo se
+le pide que no las abra; si lo hace, lo verás en el video.
+
+“Revisar” te enseña las instrucciones, los archivos y los avisos antes de instalar. **Una skill de otra persona le da órdenes a la IA en tu
+computadora:** instala solo las de gente en la que confíes.
+
 ## Cuánto cuesta
 
 - **El estudio es gratis** y no tiene cuentas ni suscripciones propias.
 - **La IA** gasta de tu plan o de tu saldo. Con Claude y Antigravity, el panel muestra cuánto te queda. Con OpenCode, míralo en la página
   de tu proveedor.
 - **La voz:** HeyGen da pocos segundos gratis al mes. Hay opciones gratuitas en la Guía del panel; revisa si permiten uso comercial.
-- **Google Flow** gasta créditos de tu cuenta de Google. El panel te pide permiso y un tope para cada clip.
+- **Google Flow** gasta créditos de tu cuenta de Google. El panel te enseña el costo y no pasa del máximo que pongas.
 
 ## Tus archivos y tu privacidad
 
@@ -75,7 +159,9 @@ con un video completo.
 - El panel solo se abre en tu computadora, en `http://localhost:4400`. Nadie más en tu red puede entrar.
 - La IA que elijas recibe los textos, imágenes y datos que necesita para trabajar. **Los modelos gratuitos de OpenCode pueden guardar lo que
   envías para mejorar el modelo:** no los uses con datos privados de tus clientes.
-- El panel no ve ni guarda tus contraseñas ni tus claves.
+- El buscador de skills envía a skills.sh y a GitHub solo las palabras que escribes.
+- El panel no ve tus contraseñas. Si conectas Google, la sesión de esa ventana y la clave de voz se quedan en la carpeta `.navegador`, en tu
+  computadora: está excluida de Git y las IAs tienen prohibido abrirla.
 - Los agentes trabajan sin preguntarte cada comando y pueden usar la terminal. Usa el estudio en una carpeta propia, con proyectos en los que confíes.
 - `entrada/` está protegida: las herramientas de edición de los agentes no pueden cambiarla. Un comando de terminal sí podría hacerlo en
   algunos casos; el panel te avisa si detecta un cambio, pero no lo deshace. **Guarda siempre una copia de tus videos originales.**
@@ -88,7 +174,8 @@ proyecto.
 1. Cierra el panel.
 2. Descarga la versión nueva y descomprímela en **otra** carpeta.
 3. Copia a la nueva tus carpetas `marcas`, `entrada`, `salida`, `borradores`, `proyectos`, `peticiones`, `virales` y `material-externo`.
-   Si añadiste skills desde el panel, copia también `.agents/skills`, `.claude/skills` y `skills-apagadas`.
+   Si añadiste skills desde el panel, copia también `.agents/skills`, `.claude/skills` y `skills-apagadas`. Con `.navegador` conservas la
+   conexión con Google y con `.blender` te ahorras descargar Blender otra vez.
 4. Ejecuta el instalador en la carpeta nueva. Cuando compruebes que todo está, puedes borrar la anterior.
 
 ## Desinstalar
@@ -105,6 +192,8 @@ Empieza por **Guía → Si algo falla → Revisar mi equipo**: te dice qué falt
 | El instalador dice que Windows todavía no encuentra un programa | Cierra la ventana y vuelve a abrir `Instalar.bat` |
 | El instalador dice que la ruta tiene tildes o eñes | Mueve la carpeta, por ejemplo a `C:\estudio-video-ia`, y ábrelo de nuevo |
 | Falla “librerías de Python” | Instala Python 3.12 o 3.13 y vuelve a ejecutar el instalador |
+| “Earshot no se pudo instalar” | Es opcional y todo lo demás funciona. Revisa tu internet y repite el comando de [El sonido](#el-sonido) |
+| “Blender no se pudo instalar” | Es opcional y todo lo demás funciona. Revisa tu internet y repite el comando de [Las escenas 3D](#las-escenas-3d) |
 | “El puerto 4400 ya está en uso” | El panel ya está abierto: entra a `http://localhost:4400` |
 | “Falta un paso” junto a la IA | Pulsa “Activarlo” y sigue los comandos |
 | La petición dice “No pude terminar” | Lee el motivo en la nota y pulsa “Continuar”. Si se repite, prueba otra IA u otro modelo |

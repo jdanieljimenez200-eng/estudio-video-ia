@@ -27,6 +27,7 @@ const SUGERENCIAS = (() => {
     (m) => `Una sola razón para elegir ${m}, dicha en 10 s`,
     (m) => `Dónde está ${m} y en qué horario atiende`,
   ];
+  const CON_3D = (m) => `El logo de ${m} en 3D, con luz de estudio, para abrir los videos`; // solo si está Blender
   const POSTS = [
     (m) => `La pregunta que más nos hacen en ${m}, con su respuesta`,
     (m) => `La dirección y el horario de ${m}, fáciles de leer`,
@@ -38,12 +39,14 @@ const SUGERENCIAS = (() => {
     prueba: ['Textos más grandes y un segundo más en pantalla', 'Empieza por la parte más llamativa', 'Cierra con la dirección y el horario'],
     post: ['Texto más grande y menos elementos', 'Otra versión con el producto más cerca'],
     preguntas: ['Elige lo que tú recomiendes y sigue'],
-    'falta-material': ['No puedo generarlo: resuélvelo con gráficos'],
+    'falta-material': ['Resuélvelo con gráficos, sin ese material'],
     lista: ['Haz otra versión con un inicio distinto'],
   };
   const PASO = { guion: 'Revisar el guion de', prueba: 'Ver la prueba de', preguntas: 'Responder las preguntas de' };
   const ORDEN = ['por-aprobar', 'falta-material', 'en-proceso', 'nueva'];
-  const paso = (p) => p.estado === 'por-aprobar' ? PASO[p.propuesta] || 'Revisar' : { 'falta-material': 'Subir el material de', 'en-proceso': 'Continuar', nueva: 'Empezar' }[p.estado];
+  const paso = (p) => p.estado === 'por-aprobar' ? PASO[p.propuesta] || 'Revisar' : { 'falta-material': delEstudio(p) ? 'Generar lo que falta de' : 'Subir el material de', 'en-proceso': 'Continuar', nueva: 'Empezar' }[p.estado];
+  // Voces y clips de Google: los hace el propio estudio, no hay que subir nada.
+  const delEstudio = (p) => (p.externos || []).some((x) => !x.archivo && x.prompt && /^google (flow|ai studio)$/i.test(String(x.herramienta || '').trim()));
 
   function ideas(D, marca, tipo = 'crear', hoy = new Date()) {
     const m = D.marcas.find((x) => x.slug === marca)?.nombre;
@@ -52,7 +55,7 @@ const SUGERENCIAS = (() => {
     const deFecha = FECHAS.filter(([a, b]) => md >= a && md <= b).map(([, , f]) => f(m)), usadas = new Set(D.peticiones.map((p) => String(p.idea).trim()));
     // Las que dejó la IA al entregar un video van primero: conocen la marca.
     const deIA = tipo === 'imagen' ? [] : D.peticiones.filter((p) => p.marca === marca && p.estado === 'lista').flatMap((p) => p.sugerencias || []).slice(0, 4);
-    return [...new Set([...deIA, ...deFecha, ...girar(tipo === 'imagen' ? POSTS : VIDEOS, n).map((f) => f(m))])].filter((t) => !usadas.has(t)).map((texto) => ({ texto, marca, tipo }));
+    return [...new Set([...deIA, ...deFecha, ...girar(tipo === 'imagen' ? POSTS : D.agente?.blender ? [...VIDEOS, CON_3D] : VIDEOS, n).map((f) => f(m))])].filter((t) => !usadas.has(t)).map((texto) => ({ texto, marca, tipo }));
   }
 
   function inicio(D, filtro, hoy = new Date()) {

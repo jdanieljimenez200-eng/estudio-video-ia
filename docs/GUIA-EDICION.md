@@ -138,10 +138,13 @@ Se puede pedir la **velocidad** (suave / rápida) y que la transición **lleve s
 | Puedes pedir | Ejemplo |
 |---|---|
 | Música de fondo | "Pon la pista 2 de la carpeta de música" |
-| Bajar la música cuando hablo (ducking) | "Que la música baje cuando hablo" |
+| Música que se aparta cuando hablas | Ya es automático. Puedes pedir "la música más presente" o "más suave" |
 | Fade in / fade out de música | "Que la música entre y salga suave" |
 | Cortes y animaciones al ritmo de la música | "Que los cortes vayan con el beat" |
-| Efectos de sonido (SFX) | whoosh en transiciones, pop en textos, clic, ding, golpe, swoosh |
+| Efectos de sonido (SFX) | whoosh en transiciones, pop en textos, clic, ding, golpe, swoosh. Caen solos en su cuadro |
+| Un efecto que no tienes | "Crea el sonido de un frasco de vidrio que se abre" (requiere Earshot; gratis y con uso comercial) |
+| Cambiar solo el sonido | "Deja la imagen igual y baja los efectos": tarda segundos, no se vuelve a renderizar |
+| Revisar el sonido de un video | "Revisa cómo suena": volumen, voz clara, efectos a tiempo y si se oyen en un celular |
 | Limpiar la voz | "Quita el ruido de fondo", ecualizar, compresor, limitador |
 | Igualar volumen entre clips | "Que todos los clips suenen al mismo volumen" |
 | Efectos de voz | eco, reverb, voz de radio/teléfono, distorsión |

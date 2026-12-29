@@ -30,7 +30,7 @@ creciendo: [mira qué viene](#qué-viene).
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/paso1-oscuro.webp"><img src="docs/img/paso1-claro.webp" alt="Barra del panel con la sugerencia «Un mensaje de Año Nuevo de Lumbre» en gris y la tecla Tab al lado."></picture><br><b>1. Escribe la idea</b><br>¿Te quedaste en blanco? El panel te sugiere en gris y <kbd>Tab</kbd> lo escribe por ti.</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/paso1-oscuro.webp"><img src="docs/img/paso1-claro.webp" alt="Barra del panel con la sugerencia «Un mensaje de Año Nuevo de Lumbre» en gris y la tecla Tab al lado."></picture><br><b>1. Escribe la idea</b><br>El panel te sugiere en gris y <kbd>Tab</kbd> lo escribe por ti. ¿Viste un video que te gustó? Pega su enlace y la IA toma ideas de él, sin copiarlo.</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/paso2-oscuro.webp"><img src="docs/img/paso2-claro.webp" alt="Guion en una tabla, con tiempo, imagen, texto y sonido de cada escena."></picture><br><b>2. Aprueba el guion</b><br>Ves cada escena antes de que se construya nada. Si algo no te gusta, pides el cambio.</td>
 </tr>
 <tr>
@@ -64,9 +64,27 @@ Elige una marca y el panel cambia con ella. Su logo, letras, música y tono nunc
 | **Antigravity** | Probado en Windows con videos completos |
 | **OpenCode** (OpenRouter, DeepSeek, Ollama, LM Studio…) | Probado en Windows con un modelo gratuito: guion, video de 6 s y copys. Cada modelo rinde distinto |
 | **Codex** | Conectado. Falta probarlo con una cuenta real |
-| **Google Flow y voz de Google** | Experimental, con Claude o Antigravity y tu Chrome |
 
 También trabajan **en equipo**: una escribe el guion, otra diseña y otra revisa.
+
+## Tú decides qué sabe hacer
+
+Una skill es una receta que la IA lee antes de trabajar: cómo poner subtítulos, animar un título o escribir un gancho.
+
+- **Mira cuáles usó.** Cada video enseña las que la IA abrió de verdad.
+- **Elige.** En cada petición marcas cuáles usar y cuáles no.
+- **Encuentra más.** Búscalas en GitHub y en skills.sh aunque recuerdes el nombre a medias, o deja que las busque la IA. Nada se instala
+  sin que lo revises.
+
+## Tomas que parecen de estudio
+
+<img src="docs/img/escenas3d.webp" alt="Cuatro escenas 3D hechas con Blender: el vidrio de un frasco de perfume, su placa con el texto «Tu marca», el frasco completo y un tarro sobre un pedestal." width="100%">
+
+- **Escenas 3D con Blender.** Un frasco de vidrio, tu logo en metal o la foto de tu producto sobre un pedestal, con luz y cámara de
+  estudio. Se calculan gratis en tu computadora.
+- **Clips de Google Flow.** Personas, lugares y personajes animados. Tú pones el máximo de créditos; el estudio los genera, los descarga y
+  sigue con el video.
+- **Sonido profesional.** Efectos en el cuadro exacto, la voz siempre por delante de la música y volumen parejo.
 
 ## Instálalo en 3 pasos
 
@@ -87,12 +105,7 @@ El instalador revisa qué falta y pregunta antes de instalar cada programa. Otro
 
 ## Qué viene
 
-Habrá actualizaciones. En la **1.1** estamos preparando:
-
-- **Escenas 3D con Blender**, convertidas en video con FFmpeg: productos que giran, logos con volumen y cámaras que vuelan.
-- **Sonido profesional:** efectos en el cuadro exacto, la voz siempre por delante de la música y volumen parejo.
-
-Después siguen un botón para actualizar, Codex con cuenta real y el uso diario en Mac y Linux. Está todo en
+Habrá actualizaciones. Ahora siguen un botón para actualizar, Codex con cuenta real y el uso diario en Mac y Linux. Está todo en
 [Novedades](docs/NOVEDADES.md). Para recibir un aviso con cada versión, pulsa **Watch → Custom → Releases** arriba en esta página.
 
 ## Preguntas frecuentes

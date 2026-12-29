@@ -11,8 +11,8 @@ lectura, tampoco con comandos de terminal).
 ## Equivalencias
 | En `CLAUDE.md` dice | Tú haces |
 |---|---|
-| Comando `/crear`, `/editar`, `/shorts`, `/marcas`, `/nueva-marca`, `/peticiones`, `/virales` | Abre `.claude/commands/[comando].md` y síguelo. Lo que el usuario escriba después del comando son sus `$ARGUMENTS`. |
-| Carga la skill `X` | Lee `.claude/skills/X/SKILL.md` completo y sigue sus enlaces. Para cualquier video empieza por `hyperframes`. |
+| Comando `/crear`, `/editar`, `/shorts`, `/marcas`, `/nueva-marca`, `/peticiones`, `/virales`, `/skills-virales` | Abre `.claude/commands/[comando].md` y síguelo. Lo que el usuario escriba después del comando son sus `$ARGUMENTS`. |
+| Carga la skill `X` | Lee `.claude/skills/X/SKILL.md` (o `.agents/skills/X/SKILL.md`) completo y sigue sus enlaces. Para cualquier video empieza por `hyperframes`. No abras las que vengan en `sin-skills` ni las de `skills-apagadas/estudio.json`. |
 | Herramientas propias de Claude Code | Usa la equivalente que tengas. Si no existe, dilo; no la simules. |
 
 En `.agents/skills/` hay skills adicionales del proyecto y las que el usuario añadió desde el panel (sección 6 de `peticiones.md`).
@@ -20,5 +20,7 @@ En `.agents/skills/` hay skills adicionales del proyecto y las que el usuario a�
 ## Entorno
 - El estudio funciona en Windows, Mac y Linux: usa la terminal que tengas y rutas con `/`. HyperFrames está en `node_modules`: usa siempre `npx hyperframes …`. FFmpeg está en el PATH.
 - Para sacar un MP4 usa `python herramientas/render_mp4.py` (ver `CLAUDE.md`): el render directo deja una franja negra.
+- El sonido se mezcla y se revisa con `python herramientas/sonido.py`, nunca a ojo (`docs/TECNICAS-AVANZADAS.md`, sección 3b).
+- Las escenas 3D se hacen con `python herramientas/blender.py`, si Blender está instalado (sección 3c).
 - Espera a que terminen los renders antes de dar algo por hecho.
 - En las notas de `peticiones/*.json` firma con tu nombre en `de`: `codex`, `antigravity` u `opencode`.

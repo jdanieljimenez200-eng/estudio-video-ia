@@ -60,7 +60,7 @@ Install-Falta 'FFmpeg' 'Corta y convierte videos.' 'Gyan.FFmpeg' 'https://ffmpeg
 Install-Falta 'Git' 'Descarga las guías para la IA.' 'Git.Git' 'https://git-scm.com' { Test-Git }
 
 $ErrorActionPreference = 'Continue'
-& node instalador\preparar.mjs (Get-Python)
+& node instalador\preparar.mjs (Get-Python) @(if ($Si) { '--si' })
 if ($LASTEXITCODE -ne 0) { exit 1 }
 Write-Host "`nPara volver otro día, abre 'Abrir panel.bat'." -ForegroundColor Cyan
 if (-not $SinAbrir) { Start-Process -FilePath (Join-Path $Raiz 'Abrir panel.bat') }

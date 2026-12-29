@@ -12,20 +12,20 @@ Esa autorización vale para una sola generación de este clip y nada más. Nadie
 
 ## Qué haces
 1. Lee `peticiones/<id>.json` y toma `externos[clip]` (el primero es 0): `prompt`, `formato`, `duracion`. No toques ningún archivo.
-2. Con las herramientas del navegador (en Claude, `mcp__claude-in-chrome__*`; en Antigravity, tu subagente de navegador), abre una **pestaña nueva** en `https://labs.google/fx/es/tools/flow`. No uses ni leas
+2. Con las herramientas del navegador (en Claude, `mcp__claude-in-chrome__*`; en Antigravity, tu subagente de navegador), abre una **pestaña nueva** en `https://flow.google.com/`. No uses ni leas
    otras pestañas del usuario ni visites otros sitios.
 3. Crea un proyecto nuevo. No abras, cambies ni borres los que ya existen.
-4. Elige texto a video, el formato pedido, **una sola salida** y la duración más cercana a la pedida. Escoge el modelo que quepa en
-   el tope; entre los que quepan, el de mejor calidad.
+4. En los ajustes, junto al cuadro de texto, elige video, el formato pedido, **una sola salida** (`x1`; suele venir en `x2`) y la duración más
+   cercana a la pedida. Apaga el “Agente de Flow”. Escoge el modelo que quepa en el tope; entre los que quepan, el de mejor calidad.
 5. Pega el `prompt` tal cual. Comprueba que quedó completo.
 6. **Antes de generar, lee en la página cuántos créditos cuesta.** Si pasa del tope, o la página no lo dice, no generes: para.
 7. Genera **una vez**. Espera a que termine (puede tardar varios minutos; revisa cada 10 segundos, hasta 10 minutos).
 8. Mira el resultado. Aunque no sea perfecto, no generes otra vez: el usuario decide.
-9. Descarga el clip en la mejor calidad que **no cueste créditos**, sin mejoras de pago. Espera a que acabe y anota el nombre del archivo.
+9. Descárgalo desde el menú de tres puntos de su miniatura, en 1080p si **no cuesta créditos**; si no, en su tamaño original. Espera a que acabe y anota el nombre del archivo.
 10. Cierra solo la pestaña que abriste.
 
 ## Para y explica, sin buscar otra vía, si…
-- Chrome no está conectado o falta permitir el sitio en la extensión.
+- El navegador no está conectado o falta permitir el sitio en la extensión.
 - Pide iniciar sesión, una contraseña, un código, un CAPTCHA o verificar que eres humano.
 - Pide aceptar condiciones, cambiar de plan, comprar créditos o poner un pago.
 - La generación falla, la rechaza el filtro de contenido o no quedan créditos. No cambies el `prompt` para esquivar un filtro.

@@ -56,7 +56,7 @@ const GUIA = [
 <ul>
 <li>Un modelo pequeño puede servir para copys o ideas, pero suele quedarse a medias con un video completo. Haz primero una prueba corta.</li>
 <li>Los modelos gratuitos pueden guardar lo que envías para mejorar el modelo. No los uses con datos privados.</li>
-<li>Google Flow y la voz de Google con tu Chrome solo funcionan con Claude o Antigravity.</li>
+<li>La voz de Google y los clips de Google Flow los genera el propio estudio, así que funcionan con cualquier IA.</li>
 <li>El panel no guarda tus claves ni sabe cuánto llevas gastado con cada proveedor: míralo en su página.</li>
 </ul>` },
 
@@ -68,56 +68,89 @@ const GUIA = [
 <li>Consultarlo no gasta nada. Se actualiza solo cada 5 minutos.</li>
 <li>Cuenta todo lo que haces con esa cuenta, también fuera del panel.</li>
 </ul>
-<p>Con menos de 10% conviene esperar a que se renueve o cambiar de agente: si se acaba a mitad de un video, el trabajo se detiene y tendrás que pulsar “Continuar”.</p>` },
+<h3>Si se acaba a mitad de un video</h3>
+<p>No pierdes nada. Con Claude, el panel espera a que tu plan se renueve y sigue solo; la petición te dice a qué hora. Deja el panel abierto. Si tienes prisa, elige otro agente y pulsa “Continuar ya”. Con los demás agentes, pulsa “Continuar” cuando se renueve.</p>` },
 
 { id: 'voz', titulo: 'Voz del video', html: `
-<p>En una petición nueva eliges quién pone la voz. Con <b>HeyGen</b> la genera el agente cuando apruebas el guion. Con las demás te damos el texto exacto, generas el audio y lo subes a la petición.</p>
+<p>En una petición nueva eliges quién pone la voz. <b>Google</b> y <b>HeyGen</b> son automáticas: apruebas el guion y la voz aparece sola. Con las demás te damos el texto exacto, generas el audio y lo subes a la petición.</p>
 <div class="tab"><table><tr><th>Herramienta</th><th>Costo</th><th>Ten en cuenta</th></tr>
 <tr><td>HeyGen</td><td>Pocos segundos gratis al mes</td><td>Automática</td></tr>
-<tr><td>Google AI Studio</td><td>Gratis, con límite diario</td><td>Automática con tu Chrome: pulsa “Generar con mi Chrome” en la petición. La hace Claude o Antigravity, con tu sesión de Google. No escribas datos privados. Revisa sus condiciones antes de usarla en anuncios</td></tr>
+<tr><td>Google AI Studio</td><td>Gratis, con límite diario</td><td>Automática. Se conecta una sola vez, como se explica abajo. No escribas datos privados: Google puede usar el texto para mejorar sus modelos. Revisa sus condiciones antes de usarla en anuncios</td></tr>
 <tr><td>Voicebox</td><td>Gratis</td><td>Se instala en tu computadora</td></tr>
 <tr><td>VoiceStudio</td><td>Gratis</td><td>Se instala en tu computadora, unos 10 GB. Va mejor con tarjeta gráfica de 8 GB o más</td></tr>
 <tr><td>Fish Audio</td><td>Unos minutos gratis al mes</td><td>Lo gratis es solo para uso personal; para un negocio pide plan de pago</td></tr>
 <tr><td>La grabo yo</td><td>Gratis</td><td>Basta el celular y un lugar sin ruido</td></tr></table></div>
+<h3>Conectar la voz de Google</h3>
+<ol class="pasos">
+<li>Pulsa “Conectar la voz” en la petición que la necesite, o entra en <button class="btn" data-conectavoz>Conectar la voz</button> cuando quieras.</li>
+<li>Abre la página de claves de Google, pulsa “Create API key” y copia la clave.</li>
+<li>Pégala y pulsa “Guardar y probar”. Oirás una frase de muestra.</li>
+</ol>
+<p>La clave se queda en tu computadora y nunca se publica; las IAs tienen prohibido abrirla. Mientras no actives la facturación en esa página, Google no puede cobrarte por ella. Si un día la quieres quitar, vuelve a la misma pantalla.</p>
+<h3>Antes de aprobar una voz</h3>
 <ul>
 <li>Lee el texto en voz alta antes de aprobar: aprobar el guion autoriza a generar esa voz una vez.</li>
 <li>HeyGen usa los segundos de tu plan, que se renuevan cada mes. Si se acaban, el agente se detiene y te da el texto; nunca compra más.</li>
 <li>Cada marca tiene su propia voz, anotada en su ficha.</li>
 </ul>` },
 
-{ id: 'externos', titulo: 'Google Flow y otras herramientas externas', html: `
-<p>A veces un video necesita una toma que el estudio no puede fabricar, por ejemplo una persona caminando o un producto en una escena real. Eso se genera en una herramienta externa como Google Flow.</p>
-<blockquote><b>Nada se genera sin tu permiso.</b> Puedes hacer los clips tú, o dejar que Claude o Antigravity genere uno en Google Flow con tu Chrome. En ese caso autorizas cada clip y pones un máximo de créditos.</blockquote>
-<h3>Qué pasa cuando hace falta</h3>
-<ol class="pasos">
-<li>La petición pasa a “Te toca a ti” con la etiqueta <b>Sube material</b> y el agente se detiene.</li>
-<li>Al abrirla ves una lista de clips. Cada uno trae el texto listo para copiar, el formato y la duración.</li>
-<li>Pulsa “Copiar texto” y luego “Abrir Google Flow”. Se abre en otra pestaña; el panel sigue donde estaba.</li>
-<li>En Flow pega el texto, elige el mismo formato y genera. Revisa cuántos créditos cuesta antes de generar.</li>
-<li>Descarga el clip y arrástralo a su recuadro “Subir aquí”.</li>
-<li>Pulsa “Ya subí el material”. El agente sigue desde donde se quedó.</li>
-</ol>
-<h3>Que lo haga Claude o Antigravity con tu Chrome</h3>
-<p>Hace falta <b>Google Chrome</b>; Brave y Edge no sirven para esto. Al pulsar “Generar con mi Chrome” eliges quién lo hace:</p>
-<ul><li><b>Claude</b> se conecta con su extensión. Una vez instalada, puedes lanzarlo desde lejos.</li>
-<li><b>Antigravity</b> necesita que actives “Allow remote debugging” en <code>chrome://inspect/#remote-debugging</code> y que aceptes el permiso cuando empiece, en menos de 60 segundos. Desactívalo al terminar.</li></ul>
-<ol class="pasos">
-<li>Una sola vez, para usar Claude: instala la <a href="https://claude.ai/chrome" target="_blank" rel="noopener noreferrer">extensión de Claude para Chrome</a> y entra con tu misma cuenta de Claude. Abre Google Flow e inicia sesión.</li>
-<li>Deja Chrome abierto. En el clip pulsa “Generar con mi Chrome” y escribe el máximo de créditos.</li>
-<li>Claude abre una pestaña nueva, revisa el costo y genera una vez. Si cuesta más que tu máximo, se detiene sin gastar.</li>
-<li>El clip aparece solo en su recuadro. Míralo y, si te gusta, pulsa “Ya subí el material”.</li>
-</ol>
-<p>Se detiene y te avisa si Flow pide iniciar sesión, demostrar que eres humano, aceptar condiciones o pagar. Funciona solo con la PC encendida. Google puede cambiar su página o limitar el uso automático; si pasa, genera el clip tú con los pasos de arriba.</p>
-<h3>Si algo no sale</h3>
+{ id: 'sonido', titulo: 'Sonido del video', html: `
+<p>La mezcla se hace sola en cada video. Esto es lo que cuida:</p>
 <ul>
-<li><b>No tienes créditos o el clip no quedó bien:</b> sube los que sí tengas y explica en “Tu respuesta” qué hacer con los demás. El agente buscará otra solución.</li>
-<li><b>Cerraste la pestaña:</b> no se pierde nada. La petición te espera el tiempo que necesites.</li>
-<li><b>Quieres otra herramienta:</b> usa la que prefieras. El texto sirve igual en otros generadores.</li>
+<li><b>La voz manda.</b> La música baja mientras alguien habla y sube en las pausas.</li>
+<li><b>Cada efecto cae con su imagen.</b> Si un golpe sonaba antes o después, se mueve a su cuadro.</li>
+<li><b>Respeta lo que ya estaba bien.</b> Solo cambia el volumen de los efectos que suenan demasiado fuerte o casi no se oyen.</li>
+<li><b>Nada cansa por repetido.</b> Un efecto que sale muchas veces suena cada vez un poco distinto.</li>
+<li><b>El volumen es el habitual en redes</b> (−14 LUFS), para que tu video no suene más bajo ni más fuerte que los demás.</li>
 </ul>
-<h3>Antes de publicar</h3>
-<p>Los videos de Flow llevan una marca invisible de Google que los identifica como hechos con IA, y algunas redes piden avisarlo. No generes clips con la cara de personas reales sin su permiso.</p>
-<h3>Dónde quedan esos archivos</h3>
-<p>En la carpeta <code>material-externo</code>, separados por marca. También puedes subir clips sin una petición: entra en Material y elige la marca arriba.</p>` },
+<h3>La revisión del sonido</h3>
+<p>Al abrir un video terminado verás el apartado “Sonido”. Lo marcado con ✓ está bien; lo marcado con ! se puede mejorar: pulsa “Pedir que lo arregle” y se crea la petición. Los videos anteriores a esta función no traen la revisión.</p>
+<h3>Cuántos efectos</h3>
+<p>Lo eliges en la petición. <b>Los justos</b> es lo que mejor funciona cuando alguien habla. <b>Más llamativos</b> va bien en videos rápidos sin voz. <b>Sin efectos</b> deja solo voz y música.</p>
+<h3>Efectos nuevos</h3>
+<p>Si tu marca no tiene el efecto que hace falta, la IA puede crearlo en tu computadora con Earshot. Es gratis, no usa internet y puedes usarlo en anuncios sin mencionar a nadie. Es opcional y ocupa unos 400 MB: en “Revisar mi equipo” verás si lo tienes.</p>` },
+
+{ id: 'tresd', titulo: 'Escenas 3D', html: `
+<p>Con <b>Blender</b>, la IA arma un pequeño estudio de fotos dentro de tu computadora: pone el objeto, las luces y la cámara, y saca la toma. Sirve para un frasco que gira, el logo de tu marca en metal, un título con volumen o la foto de tu producto sobre un pedestal.</p>
+<h3>Cómo pedirla</h3>
+<ol class="pasos">
+<li>En una petición nueva, en “Escenas 3D”, elige <b>Que sean lo principal</b>. Con <b>Solo si ayudan</b>, la IA las propone en el guion cuando valen la pena.</li>
+<li>En la idea, di qué objeto quieres ver y con qué ambiente: “fondo negro y luz dorada”, “claro y limpio”.</li>
+<li>Aprueba el guion. Verás la toma en la prueba, ya dentro del video.</li>
+</ol>
+<ul>
+<li><b>Es gratis y no usa internet.</b> A cambio, tu computadora trabaja: 8 segundos de vidrio tardan una media hora con una tarjeta gráfica sencilla y muchas horas sin ella. Las fotos de prueba salen en segundos.</li>
+<li><b>Tus productos salen con su foto real</b> o con un modelo 3D tuyo (.glb, .fbx, .obj). La IA no los dibuja a ojo, para no enseñar algo distinto de lo que vendes.</li>
+<li>Una foto del producto sin fondo (PNG) da el mejor resultado. Guárdala en Marcas, en los recursos de esa marca.</li>
+</ul>
+<p>Blender es opcional: descarga unos 400 MB y ocupa 1 GB. En “Revisar mi equipo” verás si lo tienes. Sin él, la opción no aparece y lo demás funciona igual.</p>` },
+
+{ id: 'externos', titulo: 'Google Flow y otras herramientas externas', html: `
+<p>A veces un video necesita una toma que no se resuelve con gráficos: un personaje animado, una persona caminando, un producto en una escena real. El estudio la genera solo en <b>Google Flow</b> y sigue con el video.</p>
+<blockquote><b>No se gasta nada sin tu permiso.</b> Antes ves cuántos clips son, cuánto cuesta cada uno y cuántos créditos te quedan. Tú pones un máximo y el estudio nunca lo pasa.</blockquote>
+<h3>Qué haces tú</h3>
+<ol class="pasos">
+<li><b>Solo la primera vez:</b> pulsa “Conectar con Google”. Se abre una ventana aparte, solo para el estudio. Inicia sesión y ciérrala.</li>
+<li>Cuando el guion esté listo, baja a “Voz y clips”, elige la calidad y el máximo de créditos.</li>
+<li>Pulsa “Aprobar y generar todo”. Puedes seguir usando la computadora.</li>
+</ol>
+<p>El estudio escribe cada texto en Flow, genera, descarga y guarda cada clip en la petición. Tarda unos dos minutos por clip. Después la IA arma el video y te avisa cuando la prueba esté lista.</p>
+<h3>Cuándo te necesita</h3>
+<ul>
+<li><b>Google pide comprobar que eres una persona, o aceptar algo.</b> El panel te avisa y espera. Resuélvelo en la ventana del estudio: eso nunca lo hace por ti.</li>
+<li><b>La sesión caducó.</b> Pulsa “Conectar con Google” otra vez.</li>
+<li><b>Flow no quiso hacer un clip.</b> Verás el motivo. Escribe en “Tu respuesta” qué prefieres: otra escena o resolverlo con gráficos.</li>
+<li><b>Un clip no te gustó.</b> Pulsa “Repetir” y después “Generar y seguir”. Repetirlo vuelve a gastar créditos.</li>
+</ul>
+<h3>Si prefieres hacerlo tú</h3>
+<p>En “Ver el texto, o hacerlo yo” tienes el texto de cada clip para copiarlo y un recuadro para subir el archivo. Sirve igual en otro generador de video. También puedes pedir que Claude o Antigravity lo haga en tu propio navegador, con “Generar con mi navegador”; ahí mismo te dice qué dejar preparado.</p>
+<h3>Ten en cuenta</h3>
+<ul>
+<li>El estudio trabaja como un programa y no lo disimula. Google puede cambiar su página o limitar las cuentas que se manejan así. Si algo no encaja, se detiene y te lo dice.</li>
+<li>Los videos de Flow llevan una marca invisible de Google que los identifica como hechos con IA, y algunas redes piden avisarlo.</li>
+<li>No generes clips con la cara de personas reales sin su permiso.</li>
+<li>Los archivos quedan en la carpeta <code>material-externo</code>, separados por marca.</li>
+</ul>` },
 
 { id: 'agentes', titulo: 'Con quién trabajar', html: `
 <p>Abajo a la izquierda eliges qué agente hace el trabajo. Todos siguen las mismas reglas y puedes cambiar a mitad de una petición: cada nota dice quién la escribió.</p>
@@ -140,10 +173,17 @@ const GUIA = [
 <p>Pulsa “Cambiar equipo” para repartirlo de otra forma. Si pides cambios a la prueba, vuelve a diseño y pasa otra vez por revisión.</p>
 <p>En equipo se gasta de los planes de los dos agentes, y tarda algo más porque hay una revisión extra.</p>` },
 
-{ id: 'skills', titulo: 'Añadir skills', html: `
-<p>Una skill es una receta escrita que los agentes consultan cuando el trabajo la necesita. Por ejemplo, tu manera de escribir ganchos.</p>
-<ul><li><b>Escribirla:</b> ponle nombre, di cuándo usarla y explica los pasos.</li>
-<li><b>Traerla de GitHub:</b> pega el enlace del repositorio y pulsa “Revisar”. Verás las skills que trae, sus instrucciones y avisos si incluye programas. Eliges cuáles instalar.</li></ul>
+{ id: 'skills', titulo: 'Usar skills', html: `
+<p>Una skill es una receta escrita que la IA consulta cuando el trabajo la necesita: cómo poner subtítulos, cómo animar un título o tu manera de escribir ganchos. El estudio trae varias y puedes añadir más.</p>
+<ul><li><b>Saber cuáles se usaron:</b> entra en Skills → En cada video, o abre una entrega. El panel anota solo las que la IA abrió de verdad. Los videos anteriores a esta función pueden salir sin registro.</li>
+<li><b>Elegir en un video:</b> en la petición pulsa “Elegir skills” y marca “Usar” o “No usar”. Lo que dejes en “Automático” lo decide la IA.</li>
+<li><b>Apagar una para siempre:</b> entra en Skills → Mis skills y usa su interruptor. Las básicas se quedan encendidas porque sin ellas no hay video.</li></ul>
+<h3>Encontrar más</h3>
+<ul><li><b>Buscar:</b> en Skills → Descubrir, escribe un tema o el nombre, aunque lo recuerdes a medias. Es al instante y no gasta nada.</li>
+<li><b>Que la busque la IA:</b> tarda alrededor de un minuto y gasta un poco de tu plan. Busca también en internet, te dice cuál cree que es y te explica cada una.</li>
+<li><b>Con el enlace:</b> si ya lo tienes, pégalo y pulsa “Revisar”.</li>
+<li><b>Escribirla tú:</b> ponle nombre, di cuándo usarla y explica los pasos.</li></ul>
+<p>“Revisar” te enseña lo que trae: sus instrucciones, sus archivos y avisos si incluye programas. Nada se instala hasta que tú lo eliges.</p>
 <blockquote>Una skill de otra persona le da órdenes a tus agentes en tu PC. Lee lo que hace e instala solo las de gente en la que confíes. Los avisos ayudan, pero no garantizan que sea segura.</blockquote>
 <p>Las que añades las usan todos los agentes. Puedes apagarlas sin perderlas: quedan guardadas en <code>skills-apagadas</code>.</p>` },
 
@@ -157,10 +197,24 @@ const GUIA = [
 <p>Al elegir una marca arriba a la derecha, el panel toma los colores de su ficha. Con “Todas las marcas” vuelve a su aspecto normal.</p>
 <p>Las marcas nunca se mezclan: cada video usa solo los colores, fuentes, logo y música de la suya. Los datos que falten no se inventan; el agente te los pregunta.</p>` },
 
+{ id: 'enlaces', titulo: 'Usar un enlace como referencia', html: `
+<p>¿Viste un video que te gustó? Pega su enlace en “Enlaces de referencia” al crear la petición, o escríbelo dentro de la idea. También puedes pegarlo después, en tu respuesta.</p>
+<ol class="pasos">
+<li>El estudio lo abre solo y te enseña qué pudo ver. Tarda entre 10 y 40 segundos.</li>
+<li>Escribe qué te gustó: “quiero ese ritmo”, “un arranque así”, “subtítulos de ese estilo”.</li>
+<li>En el guion, la IA te dice qué toma de cada enlace y cómo lo adapta a tu marca.</li>
+</ol>
+<div class="tab"><table><tr><th>Enlace</th><th>Qué ve la IA</th></tr>
+<tr><td>TikTok, Instagram, Facebook</td><td>Cuadros de todo el video, su descripción y, en TikTok, lo que dice si tiene subtítulos</td></tr>
+<tr><td>YouTube y Shorts</td><td>Cuadros de todo el video y su transcripción, si la tiene</td></tr>
+<tr><td>Una página o tienda</td><td>El texto y capturas de la página</td></tr></table></div>
+<ul><li>Hasta 8 enlaces por petición.</li><li>Abrirlos no gasta de tu plan; que la IA los mire sí gasta un poco. Si tu modelo no ve imágenes, solo aprovecha el texto.</li><li>No oye la música ni la voz.</li><li>Lo privado, o lo que pide iniciar sesión, no se puede ver: el panel te lo dice.</li></ul>
+<blockquote>Es solo inspiración. Nunca se copia el guion, la música ni las imágenes de otros, y el video no se descarga. Si quieres editar un video tuyo, súbelo en Material.</blockquote>` },
+
 { id: 'virales', titulo: 'Usar los virales', html: `
 <p>Virales es tu colección de videos que funcionan, separada por marca. Hay dos formas de llenarla:</p>
 <ul><li><b>Tú guardas un enlace</b> y anotas qué te gustó.</li><li><b>“Buscar tendencias”</b> pone al agente a investigar y a explicar por qué funciona cada ejemplo.</li></ul>
-<p>Cuando uno te convenza, pulsa “Adaptar a mi marca” y se abre una petición con la idea ya escrita.</p>
+<p>Cuando uno te convenza, pulsa “Adaptar a mi marca” y se abre una petición con la idea ya escrita y el video a la vista de la IA.</p>
 <blockquote>Se adapta la idea: el gancho, el ritmo o la estructura. Nunca se descargan ni se copian videos, música o textos de otros. Abre siempre el enlace para comprobar que el ejemplo sigue disponible.</blockquote>` },
 
 { id: 'versiones', titulo: 'Versiones del video y lupa', html: `
@@ -204,7 +258,7 @@ const GUIA = [
 <tr><td>“El panel está apagado”</td><td>En Windows abre <code>Abrir panel.bat</code>; en Mac o Linux ejecuta <code>bash abrir-panel.sh</code></td></tr>
 <tr><td>“Falta un paso” junto al agente</td><td>Pulsa “Activarlo” y sigue las instrucciones, o elige otro agente</td></tr>
 <tr><td>“No pude terminar” en una petición</td><td>Lee el motivo en la nota y pulsa “Continuar”. Si se repite, prueba con otro agente</td></tr>
-<tr><td>Lleva mucho en proceso</td><td>Un render puede tardar varios minutos. Si la actividad no cambia, pulsa “Detener” y luego “Continuar”: lo hecho se conserva</td></tr>
+<tr><td>Lleva mucho en proceso</td><td>Un render puede tardar varios minutos, y una escena 3D, media hora o más. Si la actividad no cambia, pulsa “Detener” y luego “Continuar”: lo hecho se conserva</td></tr>
 <tr><td>Aviso sobre <code>entrada</code></td><td>Algún video crudo cambió durante el trabajo. Revisa la lista de la nota</td></tr></table></div>
 <p>No cierres la ventana negra del panel mientras alguien trabaja: al cerrarla, el trabajo se detiene.</p>` },
 

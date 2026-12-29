@@ -13,7 +13,7 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -37,5 +37,21 @@ jobs:
         run: bash instalar.sh --si --sin-abrir
       - name: Probar el panel con agentes simulados
         run: node pruebas/panel.mjs
+      - name: Probar las skills, sin salir a internet
+        run: node pruebas/skills.mjs
+      - name: Leer enlaces de referencia, con páginas propias
+        run: node pruebas/enlaces.mjs
       - name: Sacar un video de verdad
         run: node pruebas/render.mjs
+      - name: Instalar lo opcional, el creador de efectos de sonido
+        run: node instalador/preparar.mjs --efectos
+      - name: Mezclar y revisar el sonido
+        run: python pruebas/sonido.py
+      - name: Librerías que Blender pide en Linux
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libegl1 libsm6 libxkbcommon0
+      - name: Instalar lo opcional, Blender
+        run: node instalador/preparar.mjs --blender
+      # Las máquinas de GitHub no tienen tarjeta gráfica que sirva.
+      - name: Calcular escenas 3D
+        run: python pruebas/blender.py --procesador

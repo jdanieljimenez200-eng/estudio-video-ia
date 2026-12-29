@@ -51,8 +51,8 @@ Usa los colores y las fuentes de la ficha. Lo que sí se repite entre marcas:
 ## 4. Sonido
 
 Golpe grave al inicio · clic suave en cada palabra-golpe · la música entra fuerte en la palabra clave · barrido al cambiar de
-mundo · impacto en la acción física · campanita en el cierre. Música en 0.08–0.10 bajo la voz. Todo a **-14 LUFS**. Los tiempos
-de efectos y música **se calculan desde la voz**, nunca a mano.
+mundo · impacto en la acción física · campanita en el cierre. Los tiempos de efectos y música **se calculan desde la voz**, nunca a
+mano, y los volúmenes los pone `python herramientas/sonido.py mejorar` (`TECNICAS-AVANZADAS.md`, sección 3b).
 
 ## 5. Voz
 
@@ -69,8 +69,8 @@ de efectos y música **se calculan desde la voz**, nunca a mano.
 | Voz | Una llamada + una verificación | Cambiar de voz después de animar |
 | Construir | Partir de una plantilla y calcular tiempos desde la voz | Poner tiempos a mano |
 | Revisar | `npx hyperframes snapshot --at <inicio de cada escena>` | Renderizar todo para revisar un detalle |
-| Borrador | Un render de prueba + `qa_video.py` | Acumular borradores sin mostrarlos |
-| Final | `python herramientas/render_mp4.py … --crf 12` + registro | Sobrescribir finales |
+| Borrador | Un render de prueba + `qa_video.py` + `sonido.py mejorar` | Acumular borradores sin mostrarlos |
+| Final | `python herramientas/render_mp4.py … --crf 12` + `sonido.py revisar` + registro | Sobrescribir finales |
 
 ## 7. Antes de entregar
 - [ ] Gancho hablado en el cuadro 0; palabras-golpe solo visuales.
@@ -78,4 +78,4 @@ de efectos y música **se calculan desde la voz**, nunca a mano.
 - [ ] Nada encimado ni fuera de zonas seguras.
 - [ ] Colores y fuentes solo de la ficha; contacto correcto.
 - [ ] Voz verificada; música y efectos sincronizados desde la voz.
-- [ ] `qa_video.py` sin "REVISAR"; -14 LUFS; fila en `registro.md`.
+- [ ] `qa_video.py` y `sonido.py revisar` sin "REVISAR"; fila en `registro.md`.

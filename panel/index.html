@@ -62,16 +62,27 @@
       <section class="grupo"><h3>Guardar un video que te gustó</h3><p class="sua">Pega el enlace de TikTok, Instagram, YouTube o Facebook. Sirve solo como inspiración: el estudio nunca copia ni descarga videos de otros.</p>
         <form class="alta" id="alta-viral"><input id="v-url" type="url" required placeholder="https://" aria-label="Enlace del video"><select id="v-marca" aria-label="Para qué marca" required></select><button class="btn pri">Guardar</button></form>
         <div class="fila"><button class="btn" data-tendencias>Buscar tendencias</button><span class="sua chico">El agente investiga en internet qué funciona ahora y guarda aquí los ejemplos.</span></div></section>
-      <section><div class="tit"><h2>Guardados</h2><button type="button" class="ayuda" data-ayuda="virales" aria-label="Ayuda">?</button><button class="btn llano der rojo" id="b-vaciavirales" data-vaciar="virales" hidden>Vaciar</button></div><div id="virales" class="vir"></div></section>
+      <section><div class="tit"><h2>Guardados</h2><button type="button" class="ayuda" data-ayuda="virales" aria-label="Ayuda">?</button><button class="btn llano der rojo" id="b-vaciavirales" data-vaciar="virales" hidden>Vaciar</button></div><div id="vir-lista" class="vir"></div></section>
     </div>
     <div id="v-marcas" hidden></div>
     <div id="v-skills" hidden>
-      <div class="duo">
-        <section class="grupo"><h3>Traer de GitHub</h3><p class="sua">Pega el enlace del repositorio. Primero verás qué trae; nada se instala sin que lo apruebes.</p>
-          <form class="alta" id="traer"><input id="s-url" required maxlength="400" placeholder="https://github.com/usuario/repositorio" aria-label="Enlace del repositorio" autocomplete="off"><button class="btn pri">Revisar</button></form></section>
-        <section class="grupo"><h3>Escribir una propia</h3><p class="sua">Guarda tu forma de hacer algo, y los agentes la seguirán en cada video.</p><div class="fila"><button class="btn" data-escribir="">Escribir skill</button></div></section>
+      <nav class="vers pest" id="s-tabs" aria-label="Apartados de Skills"></nav>
+      <div id="s-mias">
+        <div class="duo">
+          <section class="grupo"><h3>Encontrar skills nuevas</h3><p class="sua">Las que otras personas comparten para hacer mejores videos. Búscalas por tema o por nombre, aunque no lo recuerdes bien.</p><div class="fila"><a class="btn pri" href="#skills/descubrir">Descubrir skills</a></div></section>
+          <section class="grupo"><h3>Escribir una propia</h3><p class="sua">Guarda tu forma de hacer algo, y los agentes la seguirán en cada video.</p><div class="fila"><button class="btn" data-escribir="">Escribir skill</button></div></section>
+        </div>
+        <div id="s-lista"></div>
       </div>
-      <div id="skills"></div>
+      <div id="s-videos" hidden></div>
+      <div id="s-descubrir" hidden>
+        <section class="grupo"><h3>¿Qué quieres que tu IA haga mejor? <button type="button" class="ayuda" data-ayuda="descubrir" aria-label="Ayuda">?</button></h3>
+          <form class="alta" id="busca-sk"><input id="sk-q" type="search" required maxlength="120" placeholder="Un tema o un nombre, aunque no lo recuerdes bien" aria-label="Qué skill buscas" autocomplete="off"><button class="btn pri">Buscar</button><button type="button" class="btn" data-buscaia>Que la busque la IA</button></form>
+          <div class="ata" id="sk-temas"></div></section>
+        <div id="s-hallado" aria-live="polite"></div>
+        <section class="grupo"><h3>¿Ya tienes el enlace?</h3><p class="sua">Pega el repositorio de GitHub. Primero verás qué trae; nada se instala sin que lo apruebes.</p>
+          <form class="alta" id="traer"><input id="s-url" required maxlength="400" placeholder="https://github.com/usuario/repositorio" aria-label="Enlace del repositorio" autocomplete="off"><button class="btn">Revisar</button></form></section>
+      </div>
     </div>
     <div id="v-guia" class="guia" hidden></div>
   </main>
@@ -115,15 +126,19 @@
     <div class="asist-video" id="c-videos-marca" hidden></div>
     <div class="asist-sug" id="c-sugerencias" hidden></div>
     <label class="campo"><span>La idea <button type="button" class="ayuda" data-ayuda="idea" aria-label="Ayuda">?</button></span><textarea id="f-idea" name="idea" required maxlength="5000" placeholder="Objetivo, mensaje principal, qué debe aparecer y qué no"></textarea><span class="sug" data-sugde="f-idea" hidden></span></label>
+    <div class="campo"><span>Enlaces de referencia <button type="button" class="ayuda" data-ayuda="enlaces" aria-label="Ayuda">?</button></span><div class="enlaces" id="f-enlaces"></div><div class="ponlink"><input id="f-enlace" type="text" inputmode="url" autocomplete="off" maxlength="2000" placeholder="Opcional: TikTok, YouTube, Instagram o una página" aria-label="Pega un enlace"><button type="button" class="btn" id="f-enlazar">Añadir</button></div></div>
     <fieldset id="c-formato"><legend>Formato <button type="button" class="ayuda" data-ayuda="formato" aria-label="Ayuda">?</button></legend><div class="seg formatos" id="f-formatos"></div></fieldset>
     <div class="dos" id="c-duracion">
       <label class="campo solo-video"><span>Duración <button type="button" class="ayuda" data-ayuda="duracion" aria-label="Ayuda">?</button></span><input id="f-duracion" name="duracion" placeholder="Opcional" maxlength="60"></label>
       <label class="campo solo-video"><span>Voz <button type="button" class="ayuda" data-ayuda="voz" aria-label="Ayuda">?</button></span><select id="f-voz" name="voz"></select></label>
+      <label class="campo solo-video"><span>Efectos de sonido <button type="button" class="ayuda" data-ayuda="efectos" aria-label="Ayuda">?</button></span><select id="f-efectos" name="efectos"><option value="">Los justos</option><option value="mas">Más llamativos</option><option value="no">Sin efectos</option></select></label>
+      <label class="campo" id="c-tresd"><span>Escenas 3D <button type="button" class="ayuda" data-ayuda="tresd" aria-label="Ayuda">?</button></span><select id="f-tresd" name="tresd"><option value="">Solo si ayudan</option><option value="si">Que sean lo principal</option><option value="no">Sin 3D</option></select></label>
       <label class="campo"><span>Para cuándo <button type="button" class="ayuda" data-ayuda="entrega" aria-label="Ayuda">?</button></span><input id="f-entrega" name="entrega" type="date"></label>
     </div>
     <p class="sua chico solo-video" id="f-voznota" hidden></p>
     <fieldset class="solo-video"><legend>Versiones que quieres recibir <button type="button" class="ayuda" data-ayuda="versiones" aria-label="Ayuda">?</button></legend><div class="versiones" id="f-versiones"></div></fieldset>
     <fieldset><legend>Copys con hashtags (opcional) <button type="button" class="ayuda" data-ayuda="copys" aria-label="Ayuda">?</button></legend><div class="versiones redes" id="f-copys"></div></fieldset>
+    <div class="campo" id="c-skills"><span>Skills <button type="button" class="ayuda" data-ayuda="skills" aria-label="Ayuda">?</button></span><div class="sel" id="f-sksel"></div><div><button type="button" class="btn" id="f-skills">Elegir skills</button></div></div>
     <div class="campo" id="c-material"><span>Material <button type="button" class="ayuda" data-ayuda="material" aria-label="Ayuda">?</button></span><div class="sel" id="f-sel"></div><div><button type="button" class="btn" id="f-elegir">Elegir archivos</button></div></div>
     <div class="fila"><button class="btn pri" id="f-ya">Guardar y empezar ya</button><button class="btn" id="f-guardar">Solo guardar</button></div>
   </form>
