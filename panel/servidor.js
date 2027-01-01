@@ -249,13 +249,14 @@ function estado() {
   material.push(...medios(path.join(RAIZ, 'entrada'), 0).map((m) => ({ ...m, marca: null })));
   for (const s of slugs) material.push(...medios(path.join(EXTERNO, s), 1).map((m) => ({ ...m, marca: s, externo: true })));
   return {
+    version: VERSION,
     marcas: slugs.map(leerMarca),
     entregas: slugs.flatMap((s) => leerEntregas(s, leerRegistro(s))).sort((a, b) => b.fecha.localeCompare(a.fecha) || b.versiones[0].fecha - a.versiones[0].fecha),
     proyectos: leerProyectos(slugs),
     borradores: leerBorradores(slugs),
     virales: leerVirales(slugs),
     material: material.sort((a, b) => b.fecha - a.fecha),
-    peticiones: leerPeticiones().map((p) => ({ ...p, medios: mediosDe(p), enlaces: enlaces.de(p) })),
+    peticiones: leerPeticiones().map((p) => ({ ...p, medios: mediosDe(p), enlaces: enlaces.de(p), rechazados: google.rechazados(p) })),
     skills: skills.listar(), descubrir: descubrir.estado(),
     agente: { sistema: sistema.NOMBRE, google: google.estado(), blender: !!sistema.blender(), chrome: hayChrome(), navegadores: sistema.navegadores(), motores: verMotores(), actual: actual && { id: actual.id, motor: actual.motor, fase: actual.fase, clip: actual.clip, copys: actual.copys, busca: actual.busca, modelo: actual.modelo, skills: actual.rastro ? [...actual.rastro.usadas.keys()] : [], actividad: actual.actividad, atencion: !!actual.atencion }, cola: cola.map(({ id, motor, clip, material }) => ({ id, motor, clip, material })), fallosCopys: Object.fromEntries(fallosCopys) },
   };
@@ -299,7 +300,8 @@ function marcaValida(m) { if (!slugsMarcas().includes(m)) throw fallo(400, 'Elig
 const aSlug = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 const linea = (v, max = 400) => texto(v, max).replace(/\s+/g, ' ').replace(/\|/g, '/');
 const HEX = /^#[0-9a-f]{6}$/i;
-const skills = require('./skills')({ raiz: RAIZ, revision: path.join(CACHE, 'skills'), fallo, texto, aSlug, ahora });
+const PROBAR = process.argv.includes('--probar'); // solo comprobar que arranca (ver "versión nueva")
+const skills = require('./skills')({ raiz: RAIZ, revision: path.join(CACHE, PROBAR ? 'probar' : 'skills'), fallo, texto, aSlug, ahora });
 const descubrir = require('./descubrir')({ raiz: RAIZ, archivo: path.join(REGISTROS, 'skills-ia.json'), fallo, texto, ahora, skills });
 // Para pruebas: PANEL_FALSO=ejecutable|argumento sustituye a los programas de todos los motores y a la ventana de Google.
 const FALSO = process.env.PANEL_FALSO?.split('|');
@@ -559,28 +561,53 @@ function fotoEntrada() {
 // ---------- trabajo en equipo ----------
 // Un agente escribe el guion, otro diseña y otro revisa. El panel decide qué fase toca a partir de lo último que
 // aprobó o corrigió el usuario; las aprobaciones siguen siendo suyas, solo diseño -> revisión pasa sin preguntar.
-const FASES = { guion: 'guion', diseno: 'diseno', revision: 'revision', final: 'revision' }; // fase -> puesto que la hace
+// `arreglo` no es un paso del video: corrige los clips que Flow rechazó, y después el video sigue donde iba.
+const FASES = { guion: 'guion', arreglo: 'guion', diseno: 'diseno', revision: 'revision', final: 'revision' }; // fase -> puesto que la hace
 const PUESTOS = ['guion', 'diseno', 'revision'];
 function faseDe(p) {
-  const notas = (p.notas || []).filter((n) => !/^(google|panel)$/.test(n.de)), ultima = notas.at(-1); // las del propio panel no cambian la fase
+  if (p.google?.arreglar) return 'arreglo';
+  const notas = (p.notas || []).filter((n) => !/^(google|panel)$/.test(n.de) && n.fase !== 'arreglo'), ultima = notas.at(-1); // las del propio panel no cambian la fase
   if (!notas.some((n) => n.de !== 'usuario')) return 'guion';
   // Sin "propuesta" nadie ha dejado nada nuevo por aprobar desde que empezó la fase guardada: se retoma esa.
   const prop = p.propuesta || (p.fase ? '' : mediosDe({ resultado: '', ...p }).some((m) => m.tipo === 'video') ? 'prueba' : 'guion');
   const dijo = ultima.de === 'usuario' ? ultima.texto : '';
   if (/^Cambios:/.test(dijo) && /^(revision|final)$/.test(p.fase)) return 'diseno';
   if (p.fase && (!prop || prop === 'preguntas')) return p.fase;
-  if (/^Aprobado\./.test(dijo)) return { guion: 'diseno', prueba: 'final' }[prop] || 'guion';
+  // También vale si después de aprobar subió a mano todo lo que faltaba.
+  const completo = /^Material subido\./.test(dijo) && !(p.externos || []).some((x) => !x.archivo) && notas.slice(notas.findLastIndex((n) => n.de !== 'usuario') + 1).some((n) => /^Aprobado\./.test(n.texto));
+  if (/^Aprobado\./.test(dijo) || completo) return { guion: 'diseno', prueba: 'final' }[prop] || 'guion';
   if (prop === 'guion') return 'guion';
   return /^Cambios:/.test(dijo) || !p.fase ? 'diseno' : p.fase;
 }
 function preparar(id, equipo) {
   const p = JSON.parse(leer(archivoPeticion(id)));
   if (p.tipo === 'virales') return '';
-  p.fase = faseDe(p);
-  delete p.propuesta; delete p.sugerencias; delete p.reanuda;
+  const fase = faseDe(p);
+  delete p.reanuda;
+  if (fase !== 'arreglo') { p.fase = fase; delete p.propuesta; delete p.sugerencias; }
   if (equipo) p.equipo = equipo; else delete p.equipo;
   guardar(id, p);
-  return p.fase;
+  return fase;
+}
+// La IA ya corrigió los clips que Flow rechazó. Si son las mismas escenas, se piden otra vez sin preguntar, dentro del máximo que autorizó el
+// usuario. Si cambió algo más, o Flow ya había rechazado también la corrección, decide él.
+function cerrarArreglo(id, previo, bien) {
+  let p; try { p = JSON.parse(leer(archivoPeticion(id))); } catch { return; }
+  const g = p.google ||= {}, malos = google.rechazados(previo);
+  delete g.arreglar;
+  const sirve = bien && p.estado !== 'por-aprobar' && google.mismas(previo, p) && !google.rechazados(p).length && !malos.some((i) => g.arreglados?.includes(i));
+  if (bien && !sirve) {
+    p.estado = 'por-aprobar'; p.fase = 'guion';
+    if (p.propuesta !== 'preguntas') p.propuesta = 'guion';
+    return guardar(id, p);
+  }
+  const desde = p.notas.findLastIndex((n) => n.de === 'google'); // la nota del rechazo: lo que dijeron después las IAs no mueve el video de su fase
+  for (const n of p.notas.slice(desde < 0 ? previo.notas.length : desde + 1)) if (n.de !== 'usuario') n.fase = 'arreglo';
+  for (const k of ['propuesta', 'fase', 'sugerencias']) if (previo[k] === undefined) delete p[k]; else p[k] = previo[k];
+  if (sirve) g.arreglados = [...(g.arreglados || []), ...malos]; else p.externos = previo.externos;
+  p.estado = sirve && !g.freno ? 'en-proceso' : 'falta-material';
+  guardar(id, p);
+  if (p.estado === 'en-proceso') cola.unshift({ id, material: true });
 }
 // Al terminar bien una fase: deja claro qué se está proponiendo y, si toca, pasa la prueba a quien revisa.
 function cerrarFase(id, fase, equipo, desde, usados) {
@@ -672,19 +699,31 @@ function cerrarClip(tarea, salida) {
 // Una sola autorización: el panel los hace en orden, guarda cada archivo en cuanto llega y, con todo listo, el video sigue solo.
 function hacerMaterial(id) {
   const cambia = (f) => { const p = JSON.parse(leer(archivoPeticion(id))); f(p, p.google ||= {}); p.actualizada = ahora(); guardar(id, p); return p; };
-  const e = google.encargo(id, JSON.parse(leer(archivoPeticion(id))));
-  if (!e.cosas.length) return siguiente();
+  const p0 = JSON.parse(leer(archivoPeticion(id))), e = google.encargo(id, p0), habia = p0.google?.queda || 0;
+  if (!e.cosas.length) { cambia((p) => { if (p.estado === 'en-proceso' && google.pendientes(p).length) p.estado = 'falta-material'; }); return siguiente(); }
   const hijo = google.hacer(e), hechos = [], fallos = [];
   const tarea = actual = { id, motor: 'google', fase: 'material', clip: e.cosas[0].indice, hijo, desde: Date.now(), actividad: e.cosas[0].tipo === 'voz' ? 'Preparando la voz…' : 'Abriendo la ventana de Google…', detenida: false };
-  let error = '', saldo = null, cerrada = false;
+  let error = '', saldo = null, llevaba = p0.google?.gastado || 0, gasto = 0, cerrada = false;
   google.oir(hijo, (o) => {
     try {
       if (o.paso) { tarea.actividad = o.paso; tarea.atencion = !!o.atencion; }
       if (o.indice !== undefined) tarea.clip = o.indice;
       if (typeof o.saldo === 'number') saldo = o.saldo;
-      if (o.proyecto) cambia((p, g) => { g.proyecto = o.proyecto; });
-      if (o.hecho !== undefined) { cambia((p, g) => { google.recoger(p, o); g.queda = Math.max(0, (g.queda || 0) - (o.creditos || 0)); g.gastado = (g.gastado || 0) + (o.creditos || 0); if (o.modelo) g.modelo = o.modelo; }); hechos.push(o); }
-      if (o.fallo !== undefined) { if (o.creditos) cambia((p, g) => { g.queda = Math.max(0, (g.queda || 0) - o.creditos); g.gastado = (g.gastado || 0) + o.creditos; }); fallos.push(o); }
+      if (['proyecto', 'gastado', 'debe', 'hecho', 'fallo'].some((k) => o[k] !== undefined)) cambia((p, g) => {
+        if (o.proyecto) {
+          g.proyecto = o.proyecto;
+          // Lo que Flow devolvió de una tanda anterior baja lo gastado, pero no sube el máximo que se acaba de autorizar.
+          if (g.debia && typeof o.saldo === 'number') { llevaba -= Math.max(0, Math.min(g.debia.creditos, o.saldo - g.debia.saldo)); delete g.debia; }
+        }
+        // `gastado` es el total de este encargo, ya sin lo que Flow devolvió: así nada se cuenta dos veces.
+        if (typeof o.gastado === 'number') { gasto = o.gastado; g.queda = Math.max(0, habia - gasto); g.gastado = Math.max(0, llevaba + gasto); }
+        if (o.debe !== undefined) g.debe = o.debe || undefined;
+        if (o.hecho !== undefined) { google.recoger(p, o); if (o.modelo) g.modelo = o.modelo; }
+        if (o.rechazo) google.rechaza(p, o.fallo);
+        if (o.freno) g.freno = true;
+      });
+      if (o.hecho !== undefined) hechos.push(o);
+      if (o.fallo !== undefined) fallos.push(o);
       if (o.error) error = o.error;
     } catch (x) { error = 'No pude guardar un archivo en la petición: ' + x.message; }
   });
@@ -694,17 +733,26 @@ function hacerMaterial(id) {
     let p = null;
     try {
       p = cambia((q, g) => {
-        const nombre = (i) => `«${q.externos[i]?.titulo || 'Clip ' + (i + 1)}»`, gasto = [...hechos, ...fallos].reduce((n, x) => n + (x.creditos || 0), 0);
-        const motivos = [...new Set(fallos.map((x) => x.motivo))], falta = (q.externos || []).some((x) => !x.archivo);
+        const nombre = (i) => `«${q.externos[i]?.titulo || 'Clip ' + (i + 1)}»`, son = (l) => l.map((x) => nombre(x.fallo)).join(', '), falta = (q.externos || []).some((x) => !x.archivo);
+        const no = fallos.filter((x) => x.rechazo), alto = fallos.filter((x) => x.freno), motivos = [...new Set(fallos.filter((x) => !x.rechazo && !x.freno).map((x) => x.motivo))];
+        const dice = (l) => [...new Set(l.map((x) => /^Flow no pudo hacerlo: ([\s\S]+)/.exec(x.motivo)?.[1]).filter(Boolean))].map((t) => 'Flow dice: ' + t);
+        // Una corrección que conserva la escena no necesita permiso: ya lo dio al autorizar los clips. Sin nadie que siga el video, se le pregunta.
+        const arregla = no.length > 0 && !tarea.detenida && !!g.sigue;
+        if (arregla) g.arreglar = true;
         q.notas = [...(q.notas || []), { de: 'google', fecha: ahora(), texto: [
           tarea.detenida && 'Lo detuviste desde el panel. Lo que ya estaba hecho quedó guardado.',
-          hechos.length && `Listo: ${hechos.map((x) => nombre(x.hecho)).join(', ')}.` + (gasto ? ` Créditos de Flow gastados: ${gasto}.${saldo === null ? '' : ` Te quedan ${saldo}.`}` : ''),
-          ...motivos.map((m) => `No se pudo hacer ${fallos.filter((x) => x.motivo === m).map((x) => nombre(x.fallo)).join(', ')}. ${m}`),
+          hechos.length && `Listo: ${hechos.map((x) => nombre(x.hecho)).join(', ')}.` + (gasto > 0 ? ` Créditos de Flow gastados: ${gasto}.${saldo === null ? '' : ` Te quedan ${saldo}.`}` : ''),
+          no.length && `Google Flow rechazó ${son(no)} por su contenido. Es un filtro de Google, no un error del panel. ${!arregla ? 'Si se pide igual, lo normal es que lo vuelva a rechazar: pulsa “Que la IA lo resuelva” y te propondrá otra forma de hacerlo.' : alto.length ? 'La IA va a corregir el texto, sin cambiar la escena.' : 'La IA va a corregir el texto, sin cambiar la escena, y lo pido otra vez sin pasar de tu máximo. No tienes que hacer nada.'}`,
+          ...dice(no),
+          alto.length && `Google pidió parar y no hice ${son(alto)}. No voy a insistir, porque podría limitar tu cuenta. Aquí abajo tienes cómo seguir.`,
+          ...dice(alto),
+          ...motivos.map((m) => `No se pudo hacer ${son(fallos.filter((x) => x.motivo === m))}. ${m}`),
+          g.debe && `Flow todavía no devuelve ${g.debe.creditos} créditos de lo que no pudo hacer. Suele tardar unos minutos; hasta entonces los cuento como gastados.`,
           !tarea.detenida && error && !motivos.includes(error) && 'No pude terminar. ' + error,
           !hechos.length && !fallos.length && !error && !tarea.detenida && 'La ventana de Google se cerró antes de empezar.',
           !tarea.detenida && !google.estado().voz && google.pendientes(q).some((x) => x.tipo === 'voz') && 'Falta la voz. Pulsa “Conectar la voz”: es gratis, se hace una sola vez y desde entonces la genero yo.',
         ].filter(Boolean).join('\n\n').slice(0, 5000) }];
-        q.estado = falta ? 'falta-material' : 'en-proceso';
+        q.estado = falta && !arregla ? 'falta-material' : 'en-proceso';
       });
     } catch (x) { console.error('No se pudo cerrar el material de ' + id + ':', x.message); }
     actual = null;
@@ -719,7 +767,7 @@ function hacerMaterial(id) {
 function completarSolo(id, { motor, equipo, modelos: usados }) {
   let p; try { p = JSON.parse(leer(archivoPeticion(id))); } catch { return; }
   const g = p.google ||= {}, listas = google.listas(p);
-  if (p.estado !== 'falta-material' || !listas.length || (g.rondas || 0) >= 3 || (google.ocupada() && listas.some((x) => x.tipo === 'clip'))) return;
+  if (p.estado !== 'falta-material' || !listas.length || g.freno || (google.estado().freno && listas.some((x) => x.tipo === 'clip')) || google.rechazados(p).length || (g.rondas || 0) >= 3 || (google.ocupada() && listas.some((x) => x.tipo === 'clip'))) return;
   g.sigue ||= { motor: equipo ? 'equipo' : motor, equipo: equipo || null, modelos: usados };
   g.rondas = (g.rondas || 0) + 1; p.estado = 'en-proceso';
   guardar(id, p);
@@ -738,7 +786,7 @@ function esperarPlan(id, turno, motivo) {
   p.actualizada = ahora();
   guardar(id, p);
 }
-setInterval(() => {
+const pulso = setInterval(() => {
   for (const e of listar(PETICIONES)) {
     if (!e.name.endsWith('.json')) continue;
     const id = e.name.slice(0, -5);
@@ -748,7 +796,8 @@ setInterval(() => {
     cola.push({ id, ...turno });
     siguiente();
   }
-}, PULSO).unref();
+}, PULSO);
+pulso.unref();
 
 // ---------- copys con hashtags de una entrega ----------
 // El agente solo lee y responde un JSON; el panel lo comprueba y lo guarda. No publica nada.
@@ -841,18 +890,19 @@ function siguiente() {
   const anota = (m, t) => { if (copys) fallosCopys.set(copys, t); else if (busca) descubrir.fallo(t); else anotar(id, m, t); };
   if (!aparte && !fs.existsSync(path.join(PETICIONES, id + '.json'))) return siguiente();
   if (turno.material) { try { return hacerMaterial(id); } catch (e) { actual = null; anotar(id, 'google', 'No pude empezar: ' + e.message); return siguiente(); } }
-  let fase = '';
+  let fase = '', previo = null; // previo: la petición antes de corregir un clip rechazado
   const flow = turno.clip !== undefined;
   if (!aparte && !flow && !turno.leidos) { const faltan = enlacesPorLeer(id); if (faltan.length) return leerEnlaces(turno, faltan); }
   try {
     if (copys) fase = 'copys';
     else if (busca) fase = 'skills';
     else if (flow) fase = turno.tope ? 'flow' : 'voz';
-    else if (turno.fase) { const p = JSON.parse(leer(archivoPeticion(id))); p.fase = fase = turno.fase; guardar(id, p); } else fase = preparar(id, equipo);
+    else if (turno.fase && turno.fase !== 'arreglo') { const p = JSON.parse(leer(archivoPeticion(id))); p.fase = fase = turno.fase; guardar(id, p); } else fase = preparar(id, equipo);
+    if (fase === 'arreglo') previo = JSON.parse(leer(archivoPeticion(id)));
   } catch (e) { console.error('No se pudo preparar ' + id + ':', e.message); return siguiente(); }
   const motor = equipo ? equipo[FASES[fase] || 'guion'] : turno.motor;
   const M = MOTORES[motor], cmd = programa(motor);
-  if (!cmd) { anota(motor, 'No pude empezar: ' + M.nombre + ' no está instalado en esta PC.'); return siguiente(); }
+  if (!cmd) { anota(motor, 'No pude empezar: ' + M.nombre + ' no está instalado en esta PC.'); if (previo) cerrarArreglo(id, previo, false); return siguiente(); }
   const antes = aparte ? 0 : notasAgente(id), entrada = fotoEntrada();
   const log = fs.createWriteStream(path.join(REGISTROS, `${id.replace(/[^\w-]+/g, '-')}_${motor}_${Date.now()}.log`));
   log.on('error', () => {});
@@ -863,9 +913,9 @@ function siguiente() {
   if (busca) fs.mkdirSync(AFUERA, { recursive: true });
   let quiere = { usar: [], evitar: [] };
   if (!aparte) try { quiere = skills.paraTrabajo(JSON.parse(leer(archivoPeticion(id))).skills); } catch (e) { console.error('No pude leer las skills de ' + id + ':', e.message); }
-  const hijo = spawn(cmd[0], [...cmd.slice(1), ...(copys ? argsCopys(turno) : busca ? argsLee(motor, turno.mensaje, true) : flow ? argsFlow(turno) : M.args(id, equipo && fase, quiere)), ...modelos.args(motor, turno.modelos)], { cwd: busca ? AFUERA : RAIZ, env: entorno(M.env?.(fase, quiere)), stdio: ['ignore', 'pipe', 'pipe'], ...sistema.GRUPO });
+  const hijo = spawn(cmd[0], [...cmd.slice(1), ...(copys ? argsCopys(turno) : busca ? argsLee(motor, turno.mensaje, true) : flow ? argsFlow(turno) : M.args(id, (equipo || previo) && fase, quiere)), ...modelos.args(motor, turno.modelos)], { cwd: busca ? AFUERA : RAIZ, env: entorno(M.env?.(fase, quiere)), stdio: ['ignore', 'pipe', 'pipe'], ...sistema.GRUPO });
   if (flow && motor === 'claude' && !FALSO) setTimeout(() => sistema.prepararPuenteClaude(), 2500).unref();
-  const tarea = actual = { id, motor, fase: equipo || flow || aparte ? fase : '', clip: turno.clip, copys, busca, modelo: turno.modelos?.[motor] || '', hijo, desde: Date.now(), actividad: 'Arrancando…', detenida: false, final: null, ultimo: '', rastro: flow || aparte ? null : skills.rastreador() };
+  const tarea = actual = { id, motor, fase: equipo || flow || aparte || previo ? fase : '', clip: turno.clip, copys, busca, modelo: turno.modelos?.[motor] || '', hijo, desde: Date.now(), actividad: 'Arrancando…', detenida: false, final: null, ultimo: '', rastro: flow || aparte ? null : skills.rastreador() };
   let resto = '', errores = '', cerrada = false;
   hijo.stdout.setEncoding('utf8').on('data', (t) => {
     log.write(t);
@@ -907,7 +957,7 @@ function siguiente() {
     const sano = !tarea.detenida && codigo === 0 && tarea.final && !tarea.final.error, bien = !flow && !aparte && sano;
     if (sano && motor === 'claude') modelos.bien(tarea.modelo);
     if (tarea.rastro && !relevo) anotarUsadas(id, tarea.rastro.lista(motor, fase));
-    if (bien) cerrarFase(id, fase, equipo, tarea.desde, turno.modelos);
+    if (previo) { if (!plan && !relevo) cerrarArreglo(id, previo, bien); } else if (bien) cerrarFase(id, fase, equipo, tarea.desde, turno.modelos);
     actual = null;
     if (bien) { skillsAlEntregar(id, tarea.desde); copysAlEntregar(id, turno, tarea.desde); if (!enCola(id)) completarSolo(id, turno); }
     siguiente();
@@ -938,8 +988,8 @@ function leerEnlaces(turno, urls) {
 // La ventana de Google se cierra sola, y bien, en cuanto termina el programa que la maneja.
 const matar = () => (actual?.fase === 'material' ? actual.hijo.kill() : actual?.fase === 'enlaces' ? enlaces.parar(actual.urls) : sistema.detener(actual?.hijo));
 // Fuera de Windows el agente va en su propio grupo: al cerrar el panel hay que detenerlo a mano.
-if (!sistema.WIN) for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => { matar(); process.exit(0); });
-for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) process.on(s, () => { matar(); process.exit(0); });
+const SENALES = ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK'], apagar = () => { matar(); process.exit(0); };
+for (const s of SENALES) process.on(s, apagar);
 
 function mover(d, fuera) {
   const hechos = { peticiones: [], virales: [] }, bueno = (id) => /^[a-z0-9-]+$/i.test(typeof id === 'string' ? id : '');
@@ -1011,7 +1061,7 @@ const acciones = {
     const nota = p.estado !== 'por-aprobar' ? dicho : p.propuesta === 'prueba' ? `Cambios: usa las piezas nuevas (${faltan.map((x) => `«${x.x.titulo || x.indice + 1}»`).join(', ')}) y saca otra prueba. ${dicho}`.trim() : ('Aprobado. ' + dicho).trim();
     if (nota) { p.notas = [...(p.notas || []), { de: 'usuario', fecha: ahora(), texto: nota }]; delete p.sugerencias; enlaces.suma(p, nota); }
     delete p.reanuda;
-    p.google = { ...p.google, queda: tope, calidad: d.calidad === 'mejor' ? 'mejor' : 'barato', rondas: 0, sigue };
+    p.google = { ...p.google, queda: tope, calidad: d.calidad === 'mejor' ? 'mejor' : 'barato', rondas: 0, rechazos: [], arreglados: [], arreglar: undefined, freno: undefined, debe: undefined, debia: p.google?.debe || p.google?.debia, sigue };
     if (d.calidad !== p.google.antes) { delete p.google.modelo; p.google.antes = d.calidad; } // otra calidad: se vuelve a elegir modelo
     p.estado = 'en-proceso'; p.actualizada = ahora();
     guardar(d.id, p);
@@ -1090,7 +1140,7 @@ const acciones = {
     if (d.campos) Object.assign(p, camposPeticion(d.campos));
     if (d.versiones) p.versiones = versionesDe(d.versiones);
     if (d.skills) p.skills = skills.elegidas(d.skills);
-    if (ESTADOS.includes(d.estado)) { p.estado = d.estado; delete p.reanuda; }
+    if (ESTADOS.includes(d.estado)) { p.estado = d.estado; delete p.reanuda; if (p.google) delete p.google.arreglar; }
     const nota = texto(d.nota, 3000);
     if (nota) { p.notas = [...(p.notas || []), { de: 'usuario', fecha: ahora(), texto: nota }]; delete p.sugerencias; enlaces.suma(p, nota); }
     p.actualizada = ahora();
@@ -1208,13 +1258,18 @@ function cuerpo(req) {
   });
 }
 
-const ESTATICOS = { '/estilo.css': 'text/css; charset=utf-8', '/app.js': 'text/javascript; charset=utf-8', '/guia.js': 'text/javascript; charset=utf-8', '/demo.js': 'text/javascript; charset=utf-8', '/sugerencias.js': 'text/javascript; charset=utf-8' };
+// La pantalla se guarda en memoria al encender. Si se leyera cada vez del disco, después de una actualización el usuario vería campos que este
+// programa todavía no conoce, y lo que escribiera en ellos se perdería sin aviso.
+const PANTALLA = Object.fromEntries([['/', 'index.html', 'html'], ['/estilo.css', 'estilo.css', 'css'], ...['app', 'guia', 'demo', 'sugerencias'].map((x) => [`/${x}.js`, x + '.js', 'javascript'])]
+  .map(([u, f, tipo]) => [u, { tipo: `text/${tipo}; charset=utf-8`, datos: fs.readFileSync(path.join(__dirname, f)) }]));
+let escribiendo = 0; // pedidos de la página que cambian algo y siguen a medias, como una subida
 const HOSTS = [`localhost:${PUERTO}`, `127.0.0.1:${PUERTO}`];
 const servidor = http.createServer(async (req, res) => {
   try {
     // Solo este equipo: evita que otra web abierta en el navegador use el panel.
     if (!HOSTS.includes(req.headers.host)) throw fallo(403, 'Solo acceso local.');
     const url = new URL(req.url, 'http://' + req.headers.host);
+    if (req.method === 'POST' || req.method === 'PUT') { escribiendo++; res.on('close', () => { escribiendo--; }); }
     if (req.method === 'POST') {
       if (req.headers.origin !== 'http://' + req.headers.host || !/^application\/json/.test(req.headers['content-type'] || '')) throw fallo(403, 'Origen no permitido.');
       const nombre = url.pathname.replace('/api/', '');
@@ -1226,8 +1281,11 @@ const servidor = http.createServer(async (req, res) => {
       return json(res, 200, await subir(req, url.searchParams));
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') throw fallo(405, 'Método no permitido.');
-    if (url.pathname === '/') return enviarArchivo(req, res, path.join(__dirname, 'index.html'), 'text/html; charset=utf-8', 'no-store');
-    if (Object.hasOwn(ESTATICOS, url.pathname)) return enviarArchivo(req, res, path.join(__dirname, url.pathname.slice(1)), ESTATICOS[url.pathname], 'no-store');
+    if (Object.hasOwn(PANTALLA, url.pathname)) {
+      const { tipo, datos } = PANTALLA[url.pathname];
+      res.writeHead(200, { 'Content-Type': tipo, 'Content-Length': datos.length, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' });
+      return res.end(req.method === 'HEAD' ? undefined : datos);
+    }
     if (url.pathname === '/api/guia') return json(res, 200, { edicion: leer(path.join(RAIZ, 'docs/GUIA-EDICION.md')) });
     if (url.pathname === '/api/consumo') return json(res, 200, await consumo(url.searchParams.has('ya')));
     if (url.pathname === '/api/equipo') return json(res, 200, [...await sistema.revisar(), ...google.revisar()]);
@@ -1253,6 +1311,35 @@ const servidor = http.createServer(async (req, res) => {
     else res.destroy();
   }
 });
+
+// ---------- versión nueva ----------
+// Si cambian los archivos del panel, el que está encendido pasa solo a la versión nueva, en su misma ventana, cuando no hay nada en marcha.
+// Antes comprueba aparte que la nueva arranca; si no, sigue con la que funciona.
+const sello = () => listar(__dirname).filter((e) => /\.(js|html|css)$/.test(e.name)).map((e) => e.name + info(path.join(__dirname, e.name))?.mtimeMs).join();
+const SELLO = sello(), VERSION = crypto.createHash('sha1').update(SELLO).digest('hex').slice(0, 10);
+const ocupado = () => actual || cola.length || preparando.size || escribiendo || google.ocupada();
+let anterior = SELLO, mala = '', probando = false;
+const vigia = setInterval(async () => {
+  const s = sello(), quieta = s === anterior; anterior = s; // una vuelta entera sin cambios: ya terminaron de copiarse los archivos
+  if (s === SELLO || s === mala || !quieta || probando || ocupado()) return;
+  probando = true;
+  const arranca = await correr(process.execPath, [__filename, '--probar']);
+  probando = false;
+  if (!arranca) { mala = s; return console.error('La versión nueva del panel no arranca, así que sigo con la anterior.'); }
+  if (sello() === s && !ocupado()) renovar();
+}, FALSO ? 300 : 15000);
+vigia.unref();
+function renovar() {
+  clearInterval(vigia); clearInterval(pulso);
+  for (const s of SENALES) process.off(s, apagar);
+  servidor.close(() => {
+    for (const f of Object.keys(require.cache)) if (path.dirname(f) === __dirname) delete require.cache[f];
+    process.argv = process.argv.filter((x) => x !== '--abrir');
+    require(__filename);
+  });
+  servidor.closeAllConnections();
+}
+if (PROBAR) { estado(); process.exit(0); }
 
 const abrir = () => { if (process.argv.includes('--abrir')) sistema.abrirWeb(`http://localhost:${PUERTO}`); };
 servidor.on('error', (e) => {

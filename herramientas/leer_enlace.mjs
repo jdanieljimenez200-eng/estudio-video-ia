@@ -1,5 +1,6 @@
 // Lee un enlace público para usarlo como referencia de un video: lo abre en un navegador invisible, sin tu sesión ni tus cookies, y guarda
-// lo que se ve. De un video, fotogramas repartidos y sus subtítulos; de una página, el texto y capturas. No descarga el video ni lo oye.
+// lo que se ve. De un video, su arranque, unos cuadros en grande, un recorrido y sus subtítulos; de una página, el texto y capturas. No descarga
+// el video ni lo oye.
 //   node herramientas/leer_enlace.mjs <enlace> -o <carpeta>
 // Deja en la carpeta `enlace.json` y sus imágenes. Si el sitio pide iniciar sesión o comprobar que eres una persona, no insiste: lo dice.
 import fs from 'node:fs';
@@ -173,15 +174,19 @@ async function leer(url, dir) {
       const cols = w > h * 1.2 ? 4 : 6, cw = Math.round(1560 / cols), ch = Math.min(462, Math.round(cw * h / w)), porHoja = cols * Math.max(1, Math.floor(924 / ch));
       const pinta = (c) => p.evaluate(HOJA, v, { cols, w: cw, h: ch, ms: Math.max(1000, Math.min(30000, queda() - 10000)), ...c });
       // Si el video deja de cargar (YouTube solo da el principio a quien no tiene sesión), se completa con las miniaturas.
-      const hoja = async (nombre, que, tiempos, tira) => {
-        let n = tira || !v ? 0 : await pinta({ tiempos });
-        if (n < tiempos.length / 2 && d.tira && nombre !== 'inicio.jpg') n = await pinta({ tiempos, tira: d.tira });
-        if (n) { await foto(nombre, cols * cw, Math.ceil(tiempos.length / cols) * ch); imagenes.push({ archivo: nombre, que }); }
+      const hoja = async (nombre, que, tiempos, tira, m = { cols, w: cw, h: ch }) => {
+        let n = tira || !v ? 0 : await pinta({ tiempos, ...m });
+        if (n < tiempos.length / 2 && d.tira && nombre.startsWith('video')) n = await pinta({ tiempos, tira: d.tira });
+        if (n) { await foto(nombre, m.cols * m.w, Math.ceil(tiempos.length / m.cols) * m.h); imagenes.push({ archivo: nombre, que }); }
         return n;
       };
       const pw = w > h ? 420 : 260, ph = Math.round(pw * h / w);
       if (await pinta({ tiempos: [Math.min(1.5, dura * 0.2)], cols: 1, w: pw, h: ph, limpio: true, tira: v ? null : d.tira })) await foto('portada.jpg', pw, ph);
-      if (v && dura > 4) await hoja('inicio.jpg', 'El arranque, un cuadro cada 0.25 s', Array.from({ length: Math.min(porHoja, 12) }, (_, i) => i * 0.25));
+      // El gancho, con más cuadros al principio, que es donde la gente decide si se queda.
+      if (v && dura > 4) await hoja('inicio.jpg', 'El gancho: los primeros 5 segundos', [0, 0.25, 0.5, 0.75, 1, 1.5, 2, 2.5, 3, 3.5, 4, 5].filter((t) => t < dura - 0.1));
+      // Pocos y en grande: en los cuadros chicos no se distinguen la letra, la textura ni cómo está hecho un dibujo.
+      const ancha = w > h * 1.2, n = ancha ? 4 : 3, c = ancha ? 2 : 3;
+      if (v) await hoja('estilo.jpg', 'Cómo se ve, en grande', Array.from({ length: n }, (_, i) => dura * (i + 0.5) / n), null, { cols: c, w: 1560 / c, h: Math.min(ancha ? 462 : 924, Math.round(1560 / c * h / w)) });
       const hojas = dura > 60 ? 3 : dura > 12 ? 2 : 1, cada = dura / (porHoja * hojas);
       for (let i = 0; i < hojas && queda() > 12000; i++) {
         const tiempos = Array.from({ length: porHoja }, (_, k) => Math.min(Math.max(0, dura - 0.12), (i * porHoja + k + 0.5) * cada));

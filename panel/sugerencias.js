@@ -42,6 +42,8 @@ const SUGERENCIAS = (() => {
     'falta-material': ['Resuélvelo con gráficos, sin ese material'],
     lista: ['Haz otra versión con un inicio distinto'],
   };
+  const FRENO = ['Haz esas escenas con gráficos', 'Acorta el video y usa solo los clips que ya están']; // Google pidió parar
+  const RECHAZO = ['Cambia esas escenas por otras', 'Resuélvelo con gráficos, sin esos clips'], SIN_IMAGEN = 'Las mismas escenas, sin la imagen de referencia'; // Flow no quiso un clip
   const PASO = { guion: 'Revisar el guion de', prueba: 'Ver la prueba de', preguntas: 'Responder las preguntas de' };
   const ORDEN = ['por-aprobar', 'falta-material', 'en-proceso', 'nueva'];
   const paso = (p) => p.estado === 'por-aprobar' ? PASO[p.propuesta] || 'Revisar' : { 'falta-material': delEstudio(p) ? 'Generar lo que falta de' : 'Subir el material de', 'en-proceso': 'Continuar', nueva: 'Empezar' }[p.estado];
@@ -82,7 +84,8 @@ const SUGERENCIAS = (() => {
   function nota(p) {
     if (p.tipo === 'virales') return [];
     const clave = p.estado !== 'por-aprobar' ? p.estado : p.propuesta === 'prueba' && p.tipo === 'imagen' ? 'post' : p.propuesta || 'guion';
-    return (p.estado !== 'lista' && p.sugerencias?.length ? p.sugerencias : RESPUESTAS[clave] || []).map((texto) => ({ texto }));
+    const no = p.estado === 'falta-material' && p.google?.freno && p.externos?.some((x) => !x.archivo) ? FRENO : p.estado === 'falta-material' && p.rechazados?.length ? [...(p.rechazados.some((i) => p.externos[i]?.imagenes?.length) ? [SIN_IMAGEN] : []), ...RECHAZO] : null;
+    return (p.estado !== 'lista' && p.sugerencias?.length ? p.sugerencias : no || RESPUESTAS[clave] || []).map((texto) => ({ texto }));
   }
   return { inicio, ideas, nota };
 })();

@@ -1,6 +1,7 @@
 # Novedades
 
 - [Más adelante](#más-adelante)
+- [Desde la 1.1.0](#desde-la-110)
 - [1.1.0](#110--diciembre-de-2026)
 - [1.0.0](#100--24-de-diciembre-de-2026)
 
@@ -14,6 +15,22 @@ Cómo pasarte a una versión nueva sin perder nada: [Actualizar](INSTRUCCIONES.m
 - Revisar el uso diario en Mac y Linux.
 
 ¿Te falta algo? [Cuéntalo aquí](https://github.com/jdanieljimenez200-eng/estudio-video-ia/issues/new).
+
+## Desde la 1.1.0
+
+Ya viene en **Descargar gratis**, aunque todavía no tiene número de versión.
+
+- **Videos en menos tiempo.** La prueba de un video de 70 segundos con clips bajó de 12 minutos o más a menos de 5. Un final de 90 segundos
+  que iba para una hora salió en 22 minutos. Son medidas de una laptop con 16 GB de memoria: en la tuya pueden cambiar.
+- **Te avisa si algo del diseño frena el cálculo,** y en qué archivo está.
+- **Tu referencia manda en la imagen y en el gancho.** Del enlace que pegas se toman cómo se ve y cómo atrapa al empezar; el tema lo pones tú.
+  En el guion lees qué tomó, en qué segundo se ve y qué cambió. Si el enlace no se pudo leer, el panel te lo dice y no envía la petición sin él.
+- **Si Flow rechaza un clip,** la IA corrige el texto con la misma escena y las mismas frases, y lo pide otra vez sin pasar de tu máximo de créditos.
+  Si tampoco pasa, te propone otra forma y espera tu respuesta.
+- **Si Google pide parar,** el estudio se detiene, no insiste y te enseña cómo seguir.
+- **Créditos sin sorpresas.** Lo que Flow tarda en devolver cuenta como gastado, y un clip que ya se pagó no se vuelve a pedir.
+- **La voz de Google llega con el segundo de cada palabra,** así que el video se arma antes.
+- **El panel se pone al día solo** cuando cambian sus archivos y no hay nada en marcha. Antes comprueba que la versión nueva arranca.
 
 ## 1.1.0 · diciembre de 2026
 

@@ -53,6 +53,17 @@ const r = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', prueba, '-i', f
 const db = Number(/average:([\d.]+|inf)/.exec(r)?.[1].replace('inf', '99'));
 if (!(db > 32)) falla(`La prueba no se ve como el final: ${db} dB`);
 console.log(`  ok  la prueba y el final se ven igual (${db.toFixed(1)} dB)`);
+// Con un clip vertical, la prueba lo lee desde una copia unos píxeles más ancha: ni franja negra ni cambios en el proyecto.
+correr('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=1080x1920:r=30', '-t', '2', '-pix_fmt', 'yuv420p', path.join(P, 'clip.mp4')]);
+fs.writeFileSync(path.join(P, 'index.html'), html.replace('<div id="m">', '<video id="v" class="clip" src="clip.mp4" muted playsinline data-start="0" data-duration="2" data-track-index="3" style="position:absolute;inset:0;width:1080px;height:1920px;object-fit:cover"></video><div id="m">'));
+const huella = () => fs.readdirSync(P).sort().map((f) => { const s = fs.statSync(path.join(P, f)); return [f, s.size, s.mtimeMs, s.nlink].join(); }).join('|'), antes = huella();
+const decide = correr(py, ['-c', 'import sys; sys.path.insert(0, "herramientas"); import render_mp4 as r; c, f = r.espejo(sys.argv[1], sys.argv[2]); print(f, c != sys.argv[1], r.medidas(c + "/clip.mp4")[:2])', P, path.join(T, 'gemela')]).trim();
+if (decide !== 'jpg True (1088, 1934)') falla('No preparó bien la copia del clip: ' + decide);
+fs.rmSync(path.join(T, 'gemela'), { recursive: true });
+sacar('prueba-con-clip', '23');
+if (huella() !== antes) falla('La prueba cambió el proyecto');
+console.log('  ok  con un clip vertical no hay franja negra y el proyecto queda intacto');
+fs.rmSync(path.join(P, 'clip.mp4'));
 // Un diseño que depende del ancho de la ventana no puede usar el lienzo ancho.
 const admite = () => correr(py, ['-c', 'import sys; sys.path.insert(0, "herramientas"); import render_mp4; print(render_mp4.lienzo_ancho(sys.argv[1]) is not None)', P]).trim();
 if (admite() !== 'True') falla('Un diseño normal debería usar la vía rápida');
@@ -61,5 +72,15 @@ for (const x of ['#c{width:40vw}', '#c{position:fixed}', '@media (max-width:1080
   if (admite() !== 'False') falla('Debería ir por la vía exacta: ' + x);
 }
 console.log('  ok  si el diseño depende de la ventana, usa la vía exacta');
+// El final va con un solo proceso, que es cuando HyperFrames captura rápido, menos si el diseño se lo impide o lo elige quien lo pide.
+const procesos = (...extra) => correr(py, ['-c', 'import sys; sys.path.insert(0, "herramientas"); import render_mp4, types; print(*render_mp4.procesos(types.SimpleNamespace(proyecto=sys.argv[1], k4=False, extra=sys.argv[2:])))', P, ...extra]).trim().split('\n').pop();
+fs.writeFileSync(path.join(P, 'index.html'), html);
+if (procesos() !== '--workers 1') falla('El final debería ir con un proceso');
+if (procesos('--workers=3') !== '') falla('No respetó los procesos pedidos');
+for (const x of ['#c{mix-blend-mode:screen}', '#m{perspective:900px}', 'body{background:linear-gradient(#fff,#000)}']) {
+  fs.writeFileSync(path.join(P, 'index.html'), html.replace('</style>', x + '</style>'));
+  if (procesos().startsWith('--workers')) falla('Aquí no hay captura rápida: los procesos los decide HyperFrames: ' + x);
+}
+console.log('  ok  el final usa un proceso cuando así va más rápido');
 fs.rmSync(T, { recursive: true, force: true });
 console.log('Video: todo bien en ' + process.platform);

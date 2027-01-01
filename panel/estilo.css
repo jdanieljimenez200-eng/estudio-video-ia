@@ -1459,6 +1459,7 @@ body:not(:has(#ui-colapso:checked)) .motor.en-equipo #b-modelo{display:block;max
 #lupa{position:fixed;inset:0 auto auto 0;margin:0;padding:0;width:230px;height:230px;border:3px solid #fff;border-radius:50%;background:#09090b no-repeat;background-origin:border-box;pointer-events:none;box-shadow:0 12px 36px rgba(0,0,0,.5),0 0 0 1px rgba(0,0,0,.35)}
 
 /* enlaces de referencia */
+#f-enlacenota.rojo{color:var(--rojo);font-weight:600}
 .enlaces{display:grid;gap:8px}.enlaces:empty{display:none}
 .ponlink{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
 .enl{display:flex;align-items:center;gap:12px;padding:8px;border:1px solid var(--linea);border-radius:14px;background:var(--glass-bg-sutil)}

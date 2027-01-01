@@ -2,6 +2,7 @@
 // archivo en cuanto llega. No trabaja ninguna IA; los créditos de Flow se gastan solo hasta el tope que autorizó el usuario.
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { spawn } = require('child_process');
 const sistema = require('./sistema');
 
@@ -13,6 +14,16 @@ module.exports = ({ raiz, externo, falso, fallo, texto, aSlug, rutaSegura, clase
   const lista = (p) => (Array.isArray(p.externos) ? p.externos : []);
   // Lo que falta y el estudio puede hacer solo.
   const pendientes = (p) => lista(p).map((x, indice) => ({ x, indice, tipo: esFlow(x) ? 'clip' : esVoz(x) ? 'voz' : '' })).filter((c) => c.tipo && c.x.prompt && !c.x.archivo);
+
+  // Lo que Flow rechazó por su contenido, tal como estaba escrito: si cambian el texto o las imágenes, deja de contar.
+  const huella = (x) => crypto.createHash('sha1').update(JSON.stringify([x.prompt, x.imagenes || []])).digest('hex').slice(0, 12);
+  const rechaza = (p, i) => { const g = p.google ||= {}; g.rechazos = [...new Set([...(g.rechazos || []), huella(lista(p)[i])])]; };
+  const rechazados = (p) => pendientes(p).filter((c) => c.tipo === 'clip' && p.google?.rechazos?.includes(huella(c.x))).map((c) => c.indice);
+
+  // ¿La corrección de la IA respeta lo que aprobó el usuario? Las mismas piezas, en el mismo orden y con las mismas frases; lo ya hecho no se toca.
+  const frases = (t) => [...String(t || '').matchAll(/["“”«]([^"“”«»]+)["“”»]/g)].map((m) => m[1].trim());
+  const fijo = (x) => JSON.stringify([x.herramienta, x.titulo, x.formato, x.duracion, x.archivo || '', !esFlow(x) ? x.prompt : x.archivo ? '' : frases(x.prompt)]);
+  const mismas = (antes, p) => lista(antes).length === lista(p).length && lista(antes).every((x, i) => fijo(x) === fijo(lista(p)[i]));
 
   // Voces de Google AI Studio, por si la petición solo la nombra en las indicaciones.
   const VOCES = /\b(Zephyr|Puck|Charon|Kore|Fenrir|Leda|Orus|Aoede|Callirrhoe|Autonoe|Enceladus|Iapetus|Umbriel|Algieba|Despina|Erinome|Algenib|Rasalgethi|Laomedeia|Achernar|Alnilam|Schedar|Gacrux|Pulcherrima|Achird|Zubenelgenubi|Vindemiatrix|Sadachbia|Sadaltager|Sulafat|Fola)\b/;
@@ -49,7 +60,8 @@ module.exports = ({ raiz, externo, falso, fallo, texto, aSlug, rutaSegura, clase
   }
   function estado() {
     let d = {}; try { d = JSON.parse(fs.readFileSync(SENA, 'utf8')); } catch { /* todavía no se ha conectado */ }
-    return { conectado: !!d.sesion, voz: voz.conectada(), saldo: d.saldo ?? null, precios: d.precios || [], entrando: ventana ? paso : '', aviso, navegador: falso ? 'Chrome' : sistema.navegadorEstudio()?.nombre || '' };
+    const freno = Date.now() - (d.freno || 0) < 864e5; // Google pidió parar hace menos de un día: vale para toda la cuenta
+    return { conectado: !!d.sesion, voz: voz.conectada(), saldo: d.saldo ?? null, precios: d.precios || [], freno, entrando: ventana ? paso : '', aviso, navegador: falso ? 'Chrome' : sistema.navegadorEstudio()?.nombre || '' };
   }
 
   // Guarda la clave de la voz si sirve, y hace una frase corta: mejor oírla ahora que descubrir un problema a mitad de un video.
@@ -66,7 +78,7 @@ module.exports = ({ raiz, externo, falso, fallo, texto, aSlug, rutaSegura, clase
 
   // ---------- el encargo ----------
   // Lo que se puede hacer ahora mismo: las voces con su clave; los clips con la sesión abierta y créditos autorizados.
-  const listas = (p) => { const g = estado(); return pendientes(p).filter((c) => (c.tipo === 'voz' ? g.voz : g.conectado && p.google?.queda > 0)); };
+  const listas = (p) => { const g = estado(); return pendientes(p).filter((c) => (c.tipo === 'voz' ? g.voz : g.conectado && (p.google?.queda > 0 || !!p.google?.debe))); };
   // Imágenes que acompañan a un clip: archivos de su propia marca, o un cuadro de otro clip de la misma petición.
   const suya = (r, marca) => [`entrada/${marca}/`, `material-externo/${marca}/`, `marcas/${marca}/`, `proyectos/${marca}-`, `borradores/${marca}-`].some((x) => r.startsWith(x));
   const imagenes = (p, x) => (Array.isArray(x.imagenes) ? x.imagenes : []).slice(0, 3).map((m) => {
@@ -88,7 +100,7 @@ module.exports = ({ raiz, externo, falso, fallo, texto, aSlug, rutaSegura, clase
     });
     fs.mkdirSync(carpeta, { recursive: true });
     const archivo = path.join(carpeta, 'encargo.json');
-    fs.writeFileSync(archivo, JSON.stringify({ carpeta, proyecto: g.proyecto || '', modelo: g.modelo || '', calidad: g.calidad || 'barato', tope: g.queda || 0, hechos, cosas }, null, 2));
+    fs.writeFileSync(archivo, JSON.stringify({ carpeta, proyecto: g.proyecto || '', modelo: g.modelo || '', calidad: g.calidad || 'barato', tope: g.queda || 0, debe: g.debe, hechos, cosas }, null, 2));
     return { archivo, cosas };
   }
   // Pasa un archivo recién hecho al material de la marca, sin pisar ninguno, y lo apunta en la petición.
@@ -100,5 +112,5 @@ module.exports = ({ raiz, externo, falso, fallo, texto, aSlug, rutaSegura, clase
     fs.copyFileSync(o.archivo, destino, fs.constants.COPYFILE_EXCL);
     if (x && !x.archivo) x.archivo = rel(destino);
   }
-  return { esFlow, esVoz, pendientes, listas, conectar, conectarVoz, quitarVoz: voz.olvidar, revisar, estado, encargo, recoger, oir, hacer: (e) => lanzar('hacer', e.archivo), ocupada: () => !!ventana };
+  return { esFlow, esVoz, pendientes, rechaza, rechazados, mismas, listas, conectar, conectarVoz, quitarVoz: voz.olvidar, revisar, estado, encargo, recoger, oir, hacer: (e) => lanzar('hacer', e.archivo), ocupada: () => !!ventana };
 };

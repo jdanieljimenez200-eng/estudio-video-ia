@@ -106,7 +106,7 @@ const AYUDAS = {
   marca: 'Para qué empresa es. El video usará solo el logo, los colores, la música y el tono de esa marca.',
   tipo: '<b>Video desde cero:</b> se crea con tu idea. <b>Editar un video:</b> arregla uno que ya grabaste. <b>Sacar shorts:</b> corta los mejores momentos de uno largo. <b>Post de imagen:</b> una foto fija para publicar.',
   idea: 'Cuenta con tus palabras qué quieres lograr, qué debe decir y qué no debe aparecer. Mientras más claro, mejor sale el guion. Primero te enseña el guion para que lo apruebes.',
-  enlaces: 'Videos o páginas que te gustan. El estudio los abre, mira cuadros de todo el video y lee sus subtítulos si los tiene, para tomar ideas de ritmo, textos y estilo. <b>Nunca los copia.</b> No los descarga ni oye el sonido. Si quieres <b>editar</b> un video tuyo, súbelo en Material.',
+  enlaces: 'Un video que te gusta, para que el tuyo <b>se vea</b> y <b>enganche</b> parecido. De cada enlace se toman dos cosas: <b>el estilo visual</b> (tipo de imagen, encuadre, colores, letras y ritmo) y <b>el gancho</b> (cómo atrapa en los primeros segundos). El tema sale de tu idea, no del enlace. Nunca se copian sus frases, su música ni sus imágenes. Si quieres <b>editar</b> un video tuyo, súbelo en Material.',
   formato: 'La forma del video. 9:16 llena la pantalla del celular; 4:5 y 1:1 son para el feed; 16:9 es horizontal, para YouTube o televisión.',
   duracion: 'Es opcional. Escribe cuántos segundos quieres, por ejemplo “30 s”. Si lo dejas vacío, el guion propone la duración y tú la apruebas.',
   voz: 'Quién narra el video. <b>HeyGen</b> y <b>Google</b> son automáticas: tú no haces nada. Con las demás te damos el texto, lo conviertes en voz en esa herramienta y subes el audio. <b>Sin voz:</b> solo textos, música y efectos.',
@@ -228,7 +228,7 @@ const situacion = (id) => D.agente.actual?.id === id ? 'trabajando' : D.agente.c
 const NOMBRES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', opencode: 'OpenCode', equipo: 'El equipo', google: 'El estudio', panel: 'El estudio', usuario: 'Tú' };
 const PUESTOS = { guion: ['Guion', 'Propone la historia y los textos'], diseno: ['Diseño', 'Construye el video y saca la prueba'], revision: ['Revisión', 'Corrige la prueba y hace el video final'] };
 const FASES = [['guion', 'Guion'], ['diseno', 'Diseño'], ['revision', 'Revisión'], ['final', 'Final']];
-const HACE = { guion: 'escribiendo el guion', diseno: 'diseñando', revision: 'revisando', final: 'haciendo el final', flow: 'generando en Flow', voz: 'generando la voz', material: 'generando la voz y los clips', copys: 'escribiendo los copys', skills: 'buscando skills', enlaces: 'viendo tus enlaces' };
+const HACE = { guion: 'escribiendo el guion', arreglo: 'corrigiendo lo que Flow rechazó', diseno: 'diseñando', revision: 'revisando', final: 'haciendo el final', flow: 'generando en Flow', voz: 'generando la voz', material: 'generando la voz y los clips', copys: 'escribiendo los copys', skills: 'buscando skills', enlaces: 'viendo tus enlaces' };
 // Se acabó el plan de la IA: el panel espera a que se renueve y sigue solo.
 const aLas = (t) => { const d = new Date(t), h = d.toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' }); return d.toDateString() === new Date().toDateString() ? 'a las ' + h : `el ${d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })}, ${h}`; };
 const haciendo = (a) => `${esc(NOMBRES[a.motor])} está ${HACE[a.fase] || 'trabajando'}${a.modelo ? ` con ${esc(nombreModelo(a.motor, a.modelo) || a.modelo)}` : ''}`;
@@ -837,24 +837,31 @@ const clipEnMarcha = (p, i) => {
 // ---------- la voz y los clips que hace el propio estudio con Google ----------
 const delEstudio = (x) => conChrome(x) && !!x.prompt, porHacer = (p) => p.externos.filter((x) => delEstudio(x) && !x.archivo);
 const puedeGenerar = (p) => porHacer(p).length > 0 && (p.estado === 'falta-material' || (p.estado === 'por-aprobar' && p.propuesta !== 'preguntas'));
-const calidad = () => (localStorage.getItem('panel-calidad') === 'mejor' ? 'mejor' : 'barato');
+// Si el video ya tiene clips, los que faltan salen con la misma calidad para que se parezcan, salvo que el usuario elija otra.
+const elegida = {}, calidad = (p) => elegida[p.id] ?? (p.google?.calidad && p.externos.some((x) => esFlow(x) && x.archivo) ? p.google.calidad : localStorage.getItem('panel-calidad') === 'mejor' ? 'mejor' : 'barato');
 // Lo que cuesta un clip en tu cuenta; antes de haberlo leído, una cifra aproximada.
 const precioClip = (k) => { const l = D.agente.google.precios.map((x) => x.costo).filter(Number.isFinite); return l.length ? Math[k === 'mejor' ? 'max' : 'min'](...l) : { barato: 10, mejor: 24 }[k]; };
-const topes = {}, topeDe = (p) => topes[p.id] ?? porHacer(p).filter(esFlow).length * precioClip(calidad());
+const topes = {}, topeDe = (p) => topes[p.id] ?? porHacer(p).filter(esFlow).length * precioClip(calidad(p));
 // Falta la clave gratis de la voz: se conecta una sola vez.
 const sinVoz = (p) => !D.agente.google.voz && porHacer(p).some(esVozGoogle);
+// Clips que Flow rechazó por su contenido y siguen escritos igual.
+const rechazados = (p) => p.rechazados || [], uno = (l, a, b) => (l.length === 1 ? a : b);
+// Google pidió parar: el estudio no insiste, y lo que falta lo hace el usuario o se resuelve sin clips.
+const frenado = (p) => p.estado === 'falta-material' && !!(p.google?.freno || D.agente.google.freno) && porHacer(p).some(esFlow);
 const queHace = (p) => { const l = porHacer(p), v = l.filter(esVozGoogle).length, c = l.length - v; return [v && (v === 1 ? 'la voz' : v + ' voces'), c && (c === 1 ? 'un clip' : c + ' clips')].filter(Boolean).join(' y '); };
 function googleHTML(p, s) {
   const suyas = p.externos.map((x, i) => [x, i]).filter(([x]) => delEstudio(x)); if (!suyas.length) return '';
-  const g = D.agente.google, faltan = porHacer(p), clips = faltan.filter(esFlow).length, toca = !s && puedeGenerar(p);
+  const g = D.agente.google, faltan = porHacer(p), clips = faltan.filter(esFlow).length, toca = !s && puedeGenerar(p), no = rechazados(p), alto = toca && frenado(p);
   const conecta = !g.navegador ? `<p class="sua">Falta un navegador compatible. Instala uno y vuelve aquí.</p><div class="fila"><a class="btn" href="https://www.google.com/chrome/" target="_blank" rel="noopener noreferrer">Chrome</a><a class="btn" href="https://brave.com/es/" target="_blank" rel="noopener noreferrer">Brave</a></div>`
     : g.entrando ? `<div class="vivo" data-ojo><i class="pto va"></i><div><b>Conectando con Google</b><span>${esc(g.entrando)}.</span></div></div>`
     : `<p class="sua"><b>Solo la primera vez:</b> conecta tu cuenta de Google. Se abre una ventana de ${esc(g.navegador)} aparte, solo para el estudio. Inicia sesión ahí y ciérrala; el panel nunca ve tu contraseña.</p>${g.aviso ? `<p class="sua" role="status">${esc(g.aviso)}</p>` : ''}`;
-  return `<div class="grupo" style="margin-top:16px"><h3>Voz y clips</h3><p class="sua">${faltan.length ? `El estudio genera ${queHace(p)}, guarda cada archivo aquí y sigue con el video. Tú no copias ni subes nada.` : 'El estudio ya lo generó todo y lo guardó aquí.'}</p>
+  return `<div class="grupo" style="margin-top:16px"><h3>Voz y clips</h3><p class="sua">${alto ? `${clips === 1 ? 'Falta un clip. Súbelo a su recuadro' : `Faltan ${clips} clips. Súbelos a su recuadro`}, pulsa “Ya subí el material” y el video sigue solo.` : faltan.length ? `El estudio genera ${queHace(p)}, guarda cada archivo aquí y sigue con el video. Tú no copias ni subes nada.` : 'El estudio ya lo generó todo y lo guardó aquí.'}</p>
+    ${alto ? `<div class="vivo" data-ojo><i class="pto"></i><div><b>Google pidió parar</b><span>El estudio no insiste, porque podría limitar tu cuenta. Copia cada texto, haz el clip en Flow con tu navegador de siempre${p.google?.modelo ? ` y el modelo ${esc(p.google.modelo)}` : ''}, y sube aquí el archivo. También puedes pedir que la IA termine el video sin ellos.</span></div></div>` : ''}
+    ${toca && no.length ? `<div class="vivo" data-ojo><i class="pto"></i><div><b>Google Flow rechazó ${uno(no, 'un clip', no.length + ' clips')}</b><span>Es un filtro de Google, no un error del panel. ${uno(no, 'Si lo pides igual, lo normal es que lo vuelva a rechazar', 'Si los pides igual, lo normal es que los vuelva a rechazar')}. Deja que la IA proponga otra forma, o prueba con la otra calidad, que usa un modelo distinto.</span></div></div>` : ''}
     ${toca && !g.conectado && clips ? conecta : ''}
     ${toca && (g.conectado || !clips) && sinVoz(p) ? '<div class="vivo" data-ojo><i class="pto"></i><div><b>Falta conectar la voz</b><span>Es gratis, se hace una sola vez y toma dos minutos. Desde entonces el estudio narra todos tus videos solo.</span></div></div>' : ''}
-    ${toca && g.conectado && clips ? `<div class="form creditos"><fieldset><legend>Calidad de los clips ${ayuda('calidad')}</legend><div class="seg">${[['barato', 'Más barata'], ['mejor', 'Mejor']].map(([k, t]) => `<label><input type="radio" name="g-calidad" value="${k}" ${k === calidad() ? 'checked' : ''}><span>${t} · ${precioClip(k)} créditos por clip</span></label>`).join('')}</div></fieldset>
-      <label class="campo"><span>Máximo de créditos que puede gastar ${ayuda('tope')}</span><input id="g-tope" type="number" min="1" max="5000" step="1" inputmode="numeric" value="${topeDe(p)}"><small>${g.saldo === null ? '' : `Te quedan ${g.saldo}. `}${faltan.length > clips ? 'La voz es gratis.' : ''}</small></label></div>` : ''}
+    ${toca && g.conectado && clips ? `${alto ? `<details class="plegado" style="margin:10px 0 14px" data-clip="probar" ${clipsAbiertos.includes('probar') ? 'open' : ''}><summary>Que el estudio lo intente otra vez</summary>` : ''}<div class="form creditos"><fieldset><legend>Calidad de los clips ${ayuda('calidad')}</legend><div class="seg">${[['barato', 'Más barata'], ['mejor', 'Mejor']].map(([k, t]) => `<label><input type="radio" name="g-calidad" value="${k}" ${k === calidad(p) ? 'checked' : ''}><span>${t} · ${precioClip(k)} créditos por clip</span></label>`).join('')}</div></fieldset>
+      <label class="campo"><span>Máximo de créditos que puede gastar ${ayuda('tope')}</span><input id="g-tope" type="number" min="1" max="5000" step="1" inputmode="numeric" value="${topeDe(p)}"><small>${g.saldo === null ? '' : `Te quedan ${g.saldo}. `}${faltan.length > clips ? 'La voz es gratis.' : ''}</small></label></div>${alto ? `<div class="fila"><button class="btn" data-generar="${esc(p.id)}">Probar otra vez</button><span class="sua chico">Si Google vuelve a pedirlo, se detiene en el primer clip.</span></div></details>` : ''}` : ''}
     <div class="lista">${suyas.map(([x, i]) => clipHTML(p, x, i)).join('')}</div></div>`;
 }
 // La clave gratis de la voz. El usuario la crea y la pega una sola vez; el panel la comprueba y no la vuelve a enseñar.
@@ -897,12 +904,12 @@ function clipHTML(p, x, i) {
   const suya = delEstudio(x), va = clipEnMarcha(p, i), id = esc(p.id), f = x.archivo || '';
   const zona = () => zonaHTML({ destino: 'externo', marca: p.marca, id: p.id, indice: i, varios: false, texto: 'Subir aquí', sub: 'Arrastra el archivo' });
   const texto = `${x.indicaciones ? `<p class="sua chico" style="margin-top:4px">${esc(x.indicaciones)}</p>` : ''}${x.prompt ? `<pre>${esc(x.prompt)}</pre>` : ''}
-    <div class="fila" style="margin-top:8px">${x.prompt ? `<button class="btn" data-copiarclip="${i}" data-id="${id}">Copiar texto</button>` : ''}${url && !f ? `<a class="btn" href="${url}" target="_blank" rel="noopener noreferrer">Abrir ${esc(nom)}</a>` : ''}${suya && !f && !va && p.estado === 'falta-material' ? `<button class="btn" data-verflow="${i}" data-id="${id}">${esc(etqNav)}</button>` : ''}</div>`;
+    <div class="fila" style="margin-top:8px">${x.prompt ? `<button class="btn" data-copiarclip="${i}" data-id="${id}">Copiar texto</button>` : ''}${url && !f ? `<a class="btn" href="${url}" target="_blank" rel="noopener noreferrer">Abrir ${esc(nom)}</a>` : ''}${suya && !f && !va && p.estado === 'falta-material' && !(esFlow(x) && frenado(p)) ? `<button class="btn" data-verflow="${i}" data-id="${id}">${esc(etqNav)}</button>` : ''}</div>`;
   const visto = /\.(mp3|wav|m4a|ogg)$/i.test(f) ? `<audio controls preload="metadata" src="${esc(media(f))}"></audio>` : /\.(mp4|mov|webm|m4v)$/i.test(f) ? `<video controls playsinline preload="none" poster="${esc(mini(f))}" src="${esc(media(f))}"></video>` : `<img src="${esc(mini(f))}" alt="">`;
   // Lo que hace el estudio enseña solo su estado; el texto y la forma manual quedan plegados para quien los quiera.
   return `<div class="ext"><div><b>${i + 1}. ${esc(x.titulo || 'Clip')}</b> <span class="sua chico">${esc([nom, x.formato, x.duracion].filter(Boolean).join(' · '))}</span>
     ${suya ? `<details class="plegado" data-clip="${i}" ${clipsAbiertos.includes(String(i)) ? 'open' : ''}><summary>${f || va ? 'Ver el texto' : 'Ver el texto, o hacerlo yo'}</summary>${texto}${f || va ? '' : zona()}</details>` : texto}</div>
-    <div>${f ? `${visto}<p class="chico" style="overflow-wrap:anywhere;margin-top:6px">${esc(f.split('/').pop())}</p>${situacion(p.id) ? '' : `<button class="btn llano" data-quitarclip="${i}" data-id="${id}">${suya ? 'Repetir' : 'Cambiar'}</button>`}` : va ? `<span class="chip">${esc(va)}</span>` : suya ? '<span class="chip nar">Por generar</span>' : zona()}</div></div>`;
+    <div>${f ? `${visto}<p class="chico" style="overflow-wrap:anywhere;margin-top:6px">${esc(f.split('/').pop())}</p>${situacion(p.id) ? '' : `<button class="btn llano" data-quitarclip="${i}" data-id="${id}">${suya ? 'Repetir' : 'Cambiar'}</button>`}` : va ? `<span class="chip">${esc(va)}</span>` : suya ? `<span class="chip nar">${rechazados(p).includes(i) ? 'Flow lo rechazó' : 'Por generar'}</span>` : zona()}</div></div>`;
 }
 let clipsAbiertos = [];
 const soltarRevision = () => { const t = revisando.token; revisando = null; api('skillDescartar', { token: t }); };
@@ -916,23 +923,25 @@ function verPeticion(id) {
   const p = D.peticiones.find((x) => x.id === id); if (!p) return;
   // Al redibujar se conserva el mismo reproductor, para no perder el punto donde iba.
   const previo = abierta === id ? $('#dlg .visor video') : null;
-  clipsAbiertos = abierta === id ? [...document.querySelectorAll('#dlg .plegado[open]')].map((e) => e.dataset.clip) : [];
+  clipsAbiertos = abierta === id ? [...document.querySelectorAll('#dlg .plegado[open]')].map((e) => e.dataset.clip) : frenado(p) ? [String(p.externos.findIndex((x) => esFlow(x) && !x.archivo))] : [];
   if (abierta !== id) medio = null;
   const m = p.medios.find((x) => x.ruta === medio) || p.medios[0];
   // Lo último que dijo el agente va primero; lo anterior queda plegado para llegar pronto a los botones.
   const antes = abierta === id && $('#dlg .antes')?.open, viejas = p.notas.slice(0, Math.max(0, p.notas.findLastIndex((n) => n.de !== 'usuario')));
   const s = situacion(id), alto = abierta === id ? $('#dlg').scrollTop : 0, B = (k, t, c = 'pri') => `<button class="btn ${c}" data-${k}="${esc(id)}">${t}</button>`;
   // Una sola pulsación: aprueba, genera la voz y los clips, y el video sigue solo.
-  const guion = p.propuesta === 'guion', tuyos = p.externos.map((x, i) => [x, i]).filter(([x]) => !delEstudio(x));
+  const guion = p.propuesta === 'guion', freno = frenado(p), no = p.estado === 'falta-material' && rechazados(p).length, tuyos = p.externos.map((x, i) => [x, i]).filter(([x]) => !delEstudio(x));
   const clips = porHacer(p).some(esFlow), generar = !puedeGenerar(p) ? '' : clips && !D.agente.google.conectado ? (D.agente.google.entrando || !D.agente.google.navegador ? '' : B('conectar', 'Conectar con Google'))
     : sinVoz(p) ? B('conectavoz', 'Conectar la voz') + (clips ? B('generar', 'Generar solo los clips', '') : '')
+    : freno ? '' // va plegado, junto a los clips
+    : no ? B('generar', uno(rechazados(p), 'Pedirlo otra vez', 'Pedirlos otra vez'), '')
     : B('generar', p.estado === 'falta-material' ? 'Generar y seguir' : guion ? 'Aprobar y generar todo' : 'Generar y rehacer la prueba');
   const principal = s ? B('detener', s === 'cola' ? 'Quitar de la cola' : 'Detener', '')
     : p.reanuda ? B('empezar', 'Continuar ya') + B('detener', 'No seguir', '')
-    : { nueva: B('empezar', 'Empezar ya'), 'en-proceso': B('empezar', 'Continuar'), 'por-aprobar': (generar || (puedeGenerar(p) ? '' : B('aprobar', 'Aprobar y continuar'))) + B('corregir', 'Pedir cambios', '') + (puedeGenerar(p) ? B('aprobar', guion ? 'Aprobar sin generar' : 'Aprobar así', 'llano') : ''), 'falta-material': generar + B('materiallisto', puedeGenerar(p) ? 'Seguir sin eso' : 'Ya subí el material', generar ? 'llano' : 'pri'), lista: B('corregir', 'Pedir cambios') }[p.estado];
+    : { nueva: B('empezar', 'Empezar ya'), 'en-proceso': B('empezar', 'Continuar'), 'por-aprobar': (generar || (puedeGenerar(p) ? '' : B('aprobar', 'Aprobar y continuar'))) + B('corregir', 'Pedir cambios', '') + (puedeGenerar(p) ? B('aprobar', guion ? 'Aprobar sin generar' : 'Aprobar así', 'llano') : ''), 'falta-material': freno ? generar + B('materiallisto', 'Terminar sin esos clips', '') : no ? B('materiallisto', 'Que la IA lo resuelva') + generar : generar + B('materiallisto', puedeGenerar(p) ? 'Seguir sin eso' : 'Ya subí el material', generar ? 'llano' : 'pri'), lista: B('corregir', 'Pedir cambios') }[p.estado];
   mostrar(`<div class="dlg ${m ? 'par' : ''}">${m ? `<div class="lado">${visorPeticion(m)}${p.medios.length > 1 ? `<div class="vers">${p.medios.map((x) => `<button class="btn ${x === m ? 'si' : ''}" aria-pressed="${x === m}" data-medio="${esc(x.ruta)}">${esc(x.nombre.replace(/\.[^.]+$/, ''))}</button>`).join('')}</div>` : ''}<div class="fila"><button class="btn llano" data-carpeta="${esc(m.ruta)}">Abrir carpeta</button></div></div>` : ''}<div>${CERRAR}<h2>${esc(TIPOS[p.tipo] || 'Petición')}</h2><p class="sua">${esc([ESTADOS[p.estado], nombreMarca(p.marca), p.tipo === 'virales' ? '' : fmt(p.formato), p.duracion, p.versiones?.join() === 'normal' ? '' : p.versiones?.map((k) => VERSIONES.find(([x]) => x === k)?.[1]).join(' + '), VOCES[p.voz]?.[1], EFECTOS[p.efectos], TRESD[p.tresd], p.copys?.length && p.estado !== 'lista' && 'con copys', p.entrega && 'para el ' + fecha(p.entrega), 'creada el ' + fecha(p.creada)].filter(Boolean).join(' · '))}</p>
     ${pasosEquipo(p)}${viejas.length ? `<details class="antes" ${antes ? 'open' : ''}><summary>Ver la idea y ${viejas.length === 1 ? 'la nota anterior' : 'las ' + viejas.length + ' notas anteriores'}</summary><p class="idea">${esc(p.idea)}</p>${viejas.map(notaHTML).join('')}</details>` : `<p class="idea">${esc(p.idea)}</p>`}
-    ${p.enlaces?.length ? `<div class="grupo"><h3>Enlaces de referencia ${ayuda('enlaces')}</h3><div class="enlaces">${p.enlaces.map((e) => enlaceHTML(e)).join('')}</div></div>` : ''}
+    ${p.enlaces?.length ? `<div class="grupo"><h3>Referencia visual y gancho ${ayuda('enlaces')}</h3><div class="enlaces">${p.enlaces.map((e) => enlaceHTML(e)).join('')}</div></div>` : ''}
     ${p.archivos.length ? `<div class="grupo"><h3>Material elegido</h3><div class="lista chico">${p.archivos.map((a) => `<div><code>${esc(a)}</code></div>`).join('')}</div></div>` : ''}
     ${p.resultado ? `<div class="grupo"><h3>Resultado</h3><code>${esc(p.resultado)}</code><div class="fila"><button class="btn" data-carpeta="${esc(p.resultado)}">Abrir carpeta</button>${entregaDe(p) ? `<button class="btn" data-copys="${esc(entregaDe(p).clave)}">Copys y hashtags</button>` : ''}</div></div>` : ''}
     ${p.notas.slice(viejas.length).map(notaHTML).join('')}
@@ -1091,28 +1100,37 @@ async function verEnlace(url, otra) {
   Object.assign(e, await api('enlace', { url, otra }) || { leido: 'no', motivo: 'No pude abrirlo.' }, { leyendo: false });
   if (enlacesForm.includes(e)) pintarEnlaces();
 }
-// Suma los que haya en un texto. Los que el usuario quitó no vuelven solos por seguir escritos en la idea.
+// Lo que se dice debajo de la caja: para qué sirve o, si algo falló, qué enlace se quedó fuera.
+const notaEnlace = (mal = '') => { const n = $('#f-enlacenota'); n.textContent = mal || 'De aquí se toman cómo se ve y cómo engancha al empezar. El tema lo pones tú en la idea.'; n.classList.toggle('rojo', !!mal); };
+const sinLeer = () => (D.version ? 'El panel no pudo leer el enlace, así que no se envió nada. Inténtalo otra vez, o bórralo para seguir sin él.' : 'El panel que está encendido es de una versión anterior y no puede leer enlaces. Cierra su ventana negra, vuelve a abrirlo y envía otra vez: lo que escribiste sigue aquí.');
+// Suma los que haya en un texto y devuelve cuántos son, o null si el panel no contestó. Los que el usuario quitó no vuelven solos por seguir escritos en la idea.
 async function sumarEnlaces(texto, solo) {
   if (!/[^\s.]\.[^\s.]/.test(texto)) return 0;
-  const r = await api('enlace', { texto, solo }), l = (r?.enlaces || []).filter((e) => solo || !quitadosForm.has(e.url)), nuevos = l.filter((e) => !enlacesForm.some((x) => x.url === e.url));
+  const r = await api('enlace', { texto, solo }); if (!r) return null;
+  const l = r.enlaces.filter((e) => solo || !quitadosForm.has(e.url)), nuevos = l.filter((e) => !enlacesForm.some((x) => x.url === e.url));
   if (enlacesForm.length + nuevos.length > MAX_ENLACES) avisar(`Caben ${MAX_ENLACES} enlaces por petición.`);
   nuevos.length = Math.min(nuevos.length, MAX_ENLACES - enlacesForm.length);
   enlacesForm.push(...nuevos); if (nuevos.length) pintarEnlaces();
   for (const e of nuevos) { quitadosForm.delete(e.url); if (!e.leido) verEnlace(e.url); }
   return l.length;
 }
+// Añade lo que haya en la caja. Devuelve false si se quedó fuera: entonces lo dice ahí mismo y no se pide el video sin él.
 async function ponerEnlace() {
-  const c = $('#f-enlace'), t = c.value.trim(); if (!t) return c.focus();
-  if (await sumarEnlaces(t, true)) c.value = ''; else avisar('Pega el enlace completo, por ejemplo https://www.tiktok.com/…');
+  const c = $('#f-enlace'), t = c.value.trim(); if (!t) return true;
+  const n = await sumarEnlaces(t, true);
+  if (n) { c.value = ''; notaEnlace(); return true; }
+  notaEnlace(n === 0 ? 'Este enlace no está completo. Pégalo entero, por ejemplo https://www.tiktok.com/…, o bórralo para seguir sin él.' : sinLeer());
+  c.focus(); return false;
 }
 // Al abrir el formulario: los que ya tenía la petición y, si es nueva, los que vengan escritos en la idea.
 async function abrirEnlaces(c, id) {
-  const l = enlacesForm = (c.enlaces || []).map((e) => ({ ...e })), q = quitadosForm = new Set(); pintarEnlaces(); $('#f-enlace').value = '';
+  const l = enlacesForm = (c.enlaces || []).map((e) => ({ ...e })), q = quitadosForm = new Set(); pintarEnlaces(); $('#f-enlace').value = ''; notaEnlace();
   for (const e of l) if (!e.leido) verEnlace(e.url);
   if (!id) return sumarEnlaces(c.idea || '');
   for (const e of (await api('enlace', { texto: c.idea || '' }))?.enlaces || []) if (!l.some((x) => x.url === e.url)) q.add(e.url);
 }
-$('#f-enlazar').addEventListener('click', ponerEnlace);
+$('#f-enlazar').addEventListener('click', () => ($('#f-enlace').value.trim() ? ponerEnlace() : $('#f-enlace').focus()));
+$('#f-enlace').addEventListener('input', () => notaEnlace());
 $('#f-enlace').addEventListener('keydown', (e) => { if (e.key === 'Enter') ponerEnlace(); });
 $('#f-enlace').addEventListener('paste', () => setTimeout(ponerEnlace));
 $('#f-idea').addEventListener('paste', () => setTimeout(() => sumarEnlaces($('#f-idea').value)));
@@ -1131,13 +1149,14 @@ function llenar(c, id = null) {
 function pedir(c, id) { if (!D.marcas.length) { ACCIONES.nuevamarca(''); return avisar('Primero crea tu marca: el video usará su logo y sus colores.'); } $('#dlg').close(); llenar(c, id); if (!$('#hoja').open) $('#hoja').showModal(); (c.marca ? $('#f-idea') : $('#f-marca')).focus(); }
 $('#form').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const f = e.target, id = editando;
-  await sumarEnlaces(f.idea.value); if ($('#f-enlace').value.trim()) await ponerEnlace();
+  const f = e.target, id = editando, frenar = (x) => { $('#f-guardar').disabled = $('#f-ya').disabled = x; };
+  frenar(true);
+  if (await sumarEnlaces(f.idea.value) === null) { notaEnlace(sinLeer()); $('#f-enlacenota').scrollIntoView({ block: 'center' }); return frenar(false); }
+  if (!await ponerEnlace()) return frenar(false);
   const campos = { marca: f.marca.value, tipo: id && D.peticiones.find((p) => p.id === id)?.tipo === 'virales' ? 'virales' : f.tipo.value, idea: f.idea.value, formato: f.formato.value, duracion: f.duracion.value, entrega: f.entrega.value, voz: f.voz.value, efectos: f.efectos.value, tresd: f.tresd.value, archivos: elegidos, enlaces: enlacesForm.map((x) => x.url), versiones: marcadas(f), copys: redesMarcadas(f), skills: elegidasSk };
   const ya = e.submitter?.id === 'f-ya';
-  $('#f-guardar').disabled = $('#f-ya').disabled = true;
   const r = await (id ? api('cambiar', { id, campos }) : api('crear', campos));
-  $('#f-guardar').disabled = $('#f-ya').disabled = false;
+  frenar(false);
   if (r) { $('#hoja').close(); $('#spot-idea').value = ''; avisar(id ? 'Cambios guardados.' : 'Petición guardada.'); if (ya) await empezar(r.id); }
 });
 $('#f-marca').addEventListener('change', () => { if (elegidos.length) avisar('Quité los archivos: eran de otra marca.'); elegidos = []; ajustarFuenteVideos(); pintarElegidos(); pintarAsistenteTipo(); pintarTema(); });
@@ -1205,9 +1224,9 @@ const ACCIONES = {
   async aprobar(v) { if (await api('cambiar', { id: v, estado: 'en-proceso', nota: ('Aprobado. ' + nota()).trim() })) await seguir(v); },
   async corregir(v) { if (!nota()) { avisar('Escribe qué quieres cambiar.'); return $('#nota').focus(); } if (await api('cambiar', { id: v, estado: 'en-proceso', nota: 'Cambios: ' + nota() })) await seguir(v); },
   async materiallisto(v) {
-    const p = D.peticiones.find((x) => x.id === v), faltan = p.externos.map((x, i) => (x.archivo ? 0 : i + 1)).filter(Boolean);
-    if (faltan.length === p.externos.length && faltan.length && !nota()) return avisar('Sube al menos un archivo, o escribe cómo quieres seguir.');
-    if (await api('cambiar', { id: v, estado: 'en-proceso', nota: ['Material subido.', faltan.length ? `No pude generar: ${faltan.join(', ')}.` : '', nota()].filter(Boolean).join(' ') })) await seguir(v);
+    const p = D.peticiones.find((x) => x.id === v), faltan = p.externos.map((x, i) => (x.archivo ? 0 : i + 1)).filter(Boolean), alto = frenado(p), no = alto ? [] : rechazados(p).map((i) => `«${p.externos[i].titulo || 'Clip ' + (i + 1)}»`);
+    if (!no.length && !alto && faltan.length === p.externos.length && faltan.length && !nota()) return avisar('Sube al menos un archivo, o escribe cómo quieres seguir.');
+    if (await api('cambiar', { id: v, estado: 'en-proceso', nota: [no.length ? `Flow rechazó ${no.join(', ')} por su contenido. Propón cómo resolverlo.` : alto ? 'Google pidió parar. Propón cómo terminar el video sin los clips que faltan.' : 'Material subido.', faltan.length ? `${no.length || alto ? 'Falta generar' : 'No pude generar'}: ${faltan.join(', ')}.` : '', nota()].filter(Boolean).join(' ') })) await seguir(v);
   },
   empezar: (v) => empezar(v),
   conectar: async () => { if (await api('conectar', {})) avisar('Inicia sesión en la ventana que se abrió y ciérrala al terminar.'); },
@@ -1217,7 +1236,7 @@ const ACCIONES = {
     if (!elegido().listo) return instalar();
     if (sinModelo()) { verModelos('opencode'); return avisar('Elige un modelo de OpenCode y vuelve a pulsar el botón.'); }
     const caja = $('#g-tope'); if (caja && !caja.reportValidity()) return;
-    const r = await api('material', { id: v, nota: nota(), tope: Number(caja?.value || 0), calidad: calidad(), sigue: quienTrabaja() });
+    const r = await api('material', { id: v, nota: nota(), tope: Number(caja?.value || 0), calidad: calidad(D.peticiones.find((x) => x.id === v)), sigue: quienTrabaja() });
     if (!r) return;
     delete topes[v]; if ($('#nota')) $('#nota').value = '';
     avisar(r.espera ? 'En cola: empieza cuando termine lo actual.' : 'El estudio ya está en ello. Puedes seguir usando la PC.'); verPeticion(v);
@@ -1350,7 +1369,7 @@ document.addEventListener('change', async (e) => {
     return;
   }
   const z = e.target.type === 'file' && e.target.closest('.zona'); if (z) return recibir(z, [...e.target.files]);
-  if (e.target.name === 'g-calidad') { localStorage.setItem('panel-calidad', e.target.value); delete topes[abierta]; return verPeticion(abierta); }
+  if (e.target.name === 'g-calidad') { localStorage.setItem('panel-calidad', elegida[abierta] = e.target.value); delete topes[abierta]; return verPeticion(abierta); }
   const id = e.target.dataset.estado; if (id && await api('cambiar', { id, estado: e.target.value })) avisar('Estado actualizado.'); });
 document.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.target.closest('.marco')?.classList.add('falla'); }, true);
 // El evento llega tarde: si ya se abrió otro cuadro, no borrarlo.
@@ -1375,12 +1394,17 @@ function ruta() {
 }
 addEventListener('hashchange', ruta);
 
+let nueva = false; // el panel pasó a otra versión: esta pantalla se vuelve a cargar cuando no haya nada a medias
+const aMedias = () => subiendo || $('#spot-idea').value || document.querySelector('dialog[open]') || document.activeElement?.matches('input:not([type=radio],[type=checkbox]),textarea') && document.activeElement.value;
+const noVa = (t) => { $('#caido').textContent = t; $('#caido').hidden = !t; };
 async function cargar() {
   try {
     const r = await fetch('/api/estado'); if (!r.ok) throw 0;
-    const t = await r.text(); $('#caido').hidden = true;
-    if (t === firma && !sucio) return;
-    const antes = D; D = JSON.parse(t); firma = t;
+    const t = await r.text(), igual = t === firma, antes = D;
+    if (!igual) { D = JSON.parse(t); firma = t; nueva ||= !!antes && antes.version !== D.version; }
+    noVa(D.version ? '' : 'Hay una versión nueva del panel. Cierra su ventana negra y vuelve a abrirlo: con la que está encendida puede perderse algo de lo que escribas, como un enlace.');
+    if (nueva && !aMedias()) return location.reload();
+    if (igual && !sucio) return;
     if (JSON.stringify(antes?.marcas.map((m) => m.slug)) !== JSON.stringify(D.marcas.map((m) => m.slug))) {
       if (!D.marcas.some((m) => m.slug === filtro)) filtro = '';
       const ops = D.marcas.map((m) => `<option value="${esc(m.slug)}"${punto(m)}>${esc(m.nombre)}</option>`).join('');
@@ -1397,7 +1421,7 @@ async function cargar() {
     const viendo = [...document.querySelectorAll('#dlg video, #dlg audio')].some((v) => !v.paused && !v.ended);
     if (abierta && !viendo && !$('#nota')?.value && !$('#dlg').contains(document.activeElement?.closest('textarea,select,input[type=number]'))) verPeticion(abierta);
     if (copysAbierto && !$('#dlg [name=indicaciones]')?.value && !$('#dlg').contains(document.activeElement?.closest('textarea,input'))) verCopys(copysAbierto.clave, copysAbierto.red, $('#dlg .antes')?.open);
-  } catch { $('#caido').hidden = false; }
+  } catch { noVa('El panel está apagado. Vuelve a abrirlo desde su carpeta.'); }
 }
 $('#f-voz').innerHTML = `<option value="">Que lo proponga el guion</option><optgroup label="Automática"><option value="ia">HeyGen</option><option value="google">Google, gratis</option></optgroup><optgroup label="Tú la generas y la subes">${['voicebox', 'voicestudio', 'fish'].map((k) => `<option value="${k}">${VOCES[k][0]}</option>`).join('')}</optgroup><optgroup label="Otras"><option value="propia">La grabo yo</option><option value="no">Sin voz</option></optgroup>`;
 $('#f-voz').addEventListener('change', notaVoz);

@@ -42,8 +42,11 @@ En el celular, usa los botones “Usar” y “Otra”.
 
 ## Un enlace como referencia
 
-¿Viste un video que te gustó? Pega su enlace en **Enlaces de referencia** al crear la petición, o escríbelo dentro de la idea. El estudio lo
+¿Viste un video que te gustó? Pega su enlace en **Referencia visual y gancho** al crear la petición, o escríbelo dentro de la idea. El estudio lo
 abre en un navegador invisible, sin tu sesión, y te enseña qué pudo ver. Tarda entre 10 y 40 segundos.
+
+De tu enlace se toman dos cosas: **cómo se ve** (técnica, encuadre, luz, color, letra, ritmo) y **el gancho** (qué enseña y qué dice al
+empezar). El tema lo pones tú en la idea. En el guion verás qué tomó y qué cambió, antes de aprobarlo.
 
 | Enlace | Qué ve la IA |
 |---|---|
@@ -51,7 +54,8 @@ abre en un navegador invisible, sin tu sesión, y te enseña qué pudo ver. Tard
 | YouTube y Shorts | Cuadros de todo el video y su transcripción, si la tiene |
 | Una página o tienda | El texto y capturas |
 
-- Escribe también qué te gustó: “quiero ese ritmo”, “un arranque así”.
+- Escribe también qué te gustó: “quiero ese dibujo”, “un arranque así”.
+- Si el enlace no se pudo añadir, el panel te lo dice en rojo y no envía la petición: lo que escribiste sigue ahí.
 - Caben 8 por petición. En la respuesta a un guion o una prueba puedes pegar más.
 - Es solo inspiración: no copia el guion, la música ni las imágenes, no descarga el video y no oye el sonido.
 - La IA que elijas tiene que poder ver imágenes. Si no, solo aprovecha el texto.
@@ -98,6 +102,10 @@ El estudio los genera solo: tú conectas tu cuenta una vez, pones un máximo de 
   Necesitas Chrome, Brave, Edge u otro navegador parecido. Si Google pide comprobar que eres una persona, el estudio espera a que lo hagas tú.
 - **Voz de Google.** Usa una clave gratuita que creas en [Google AI Studio](https://aistudio.google.com/apikey) y pegas en el panel.
   Mientras no actives la facturación, Google no puede cobrarte por ella. Tiene un límite diario.
+- **Si Flow rechaza un clip,** la IA corrige el texto con la misma escena y lo pide otra vez, sin pasar de tu máximo. Si tampoco pasa, te propone
+  otra forma y espera tu respuesta.
+- **Si Google pide parar** (actividad inusual o un límite), el estudio se detiene y no insiste. Haz tú los clips que falten en Flow y súbelos a su
+  recuadro, o pide que la IA termine el video sin ellos.
 
 El estudio trabaja como un programa y no lo disimula. Google puede cambiar sus páginas o limitar las cuentas que se manejan así.
 

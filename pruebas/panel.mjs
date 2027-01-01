@@ -151,11 +151,12 @@ try {
   await paso('si se acaba el plan de la IA, espera a que se renueve y sigue solo', async () => {
     const C = createRequire(import.meta.url)('../panel/consumo.js'), dia = new Date(2026, 11, 25, 14, 20), en = (t) => new Date(C.reinicio(t, dia)).toString().slice(4, 21);
     assert.equal(en('2:30pm (America/Mexico_City)'), 'Dec 25 2026 14:30'); assert.equal(en('9am'), 'Dec 26 2026 09:00'); assert.equal(en('Dec 27, 5pm'), 'Dec 27 2026 17:00');
-    const id = await pedir('LIMITE'); await post('empezar', { id, motor: 'claude' }); await W(850);
+    const pausada = async (id) => { for (let i = 0; i < 100 && !de(await estado(), id).reanuda; i++) await W(40); };
+    const id = await pedir('LIMITE'); await post('empezar', { id, motor: 'claude' }); await pausada(id);
     let x = de(await estado(), id); assert.ok(x.reanuda?.a > 0); assert.equal(x.notas.at(-1).de, 'panel'); assert.match(x.notas.at(-1).texto, /Se renueva[\s\S]*2:30[\s\S]*sigo solo/);
     for (let i = 0; i < 30 && (await estado()).peticiones.find((y) => y.id === id).estado !== 'por-aprobar'; i++) await W(200);
     x = de(await libre(), id); assert.equal(x.estado, 'por-aprobar'); assert.equal(x.reanuda, undefined); assert.equal(x.notas.at(-1).de, 'claude');
-    const otro = await pedir('LIMITE'); await post('empezar', { id: otro, motor: 'claude' }); await W(850); await post('detener', { id: otro }); await W(1300);
+    const otro = await pedir('LIMITE'); await post('empezar', { id: otro, motor: 'claude' }); await pausada(otro); await post('detener', { id: otro }); await W(1300);
     x = de(await estado(), otro); assert.equal(x.reanuda, undefined); assert.equal(x.notas.length, 1);
   });
   await paso('el equipo reparte las fases', async () => {
@@ -181,7 +182,7 @@ try {
     const c = (await libre()).entregas[0].copys; assert.equal(c.de, 'opencode'); assert.equal(c.redes.instagram[0].hashtags.length, 5); assert.equal(c.redes.youtube[0].hashtags.length, 3);
     assert.equal(JSON.parse(ordenes().at(-1).permisos).permission.edit, 'deny');
   });
-  const encargos = () => fs.readFileSync(path.join(T, 'encargos.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)), sigue = { motor: 'claude' };
+  const encargos = () => fs.readFileSync(path.join(T, 'encargos.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)), sigue = { motor: 'claude' }, EQ = { guion: 'opencode', diseno: 'codex', revision: 'claude' }, EN = { motor: 'equipo', equipo: EQ, modelos };
   await paso('la voz se conecta una vez con una clave gratis, que nunca sale del equipo', async () => {
     const id = await pedir('SOLOVOZ'); await post('empezar', { id, motor: 'claude' }); await libre(); await post('cambiar', { id, nota: 'Aprobado.' }); await post('empezar', { id, motor: 'claude' });
     assert.equal(de(await libre(), id).estado, 'falta-material'); assert.match((await post('material', { id, sigue })).error, /Conecta primero la voz/);
@@ -210,7 +211,7 @@ try {
     const id = await pedir('CLIPS'); await post('empezar', { id, motor: 'claude' });
     const s = await libre(); assert.equal(s.agente.google.conectado, false); assert.equal(de(s, id).externos.length, 3);
     assert.equal((await post('material', { id, tope: 20, sigue })).codigo, 409);
-    assert.equal((await post('conectar', {})).codigo, 200); await W(300); assert.match((await estado()).agente.google.entrando, /Inicia sesión/); assert.equal((await post('conectar', {})).codigo, 409);
+    assert.equal((await post('conectar', {})).codigo, 200); for (let i = 0; i < 60 && !/Inicia/.test((await estado()).agente.google.entrando); i++) await W(40); assert.match((await estado()).agente.google.entrando, /Inicia sesión/); assert.equal((await post('conectar', {})).codigo, 409);
     for (let i = 0; i < 20 && !(await estado()).agente.google.conectado; i++) await W(200);
     await W(300); const g = (await estado()).agente.google; assert.equal(g.conectado, true); assert.equal(g.saldo, 100); assert.equal(g.entrando, '');
     for (const tope of [undefined, 0, -5, 2.5, 99999]) assert.equal((await post('material', { id, tope, sigue })).codigo, 400);
@@ -230,16 +231,80 @@ try {
     const otro = await pedir('CLIPS'); await post('empezar', { id: otro, motor: 'claude' }); await libre(); await post('material', { id: otro, tope: 15, sigue });
     x = de(await libre(), otro); assert.equal(x.estado, 'falta-material'); assert.equal(x.google.gastado, 10); assert.match(x.notas.at(-1).texto, /«Dos»[\s\S]*de los que autorizaste quedan 5/);
   });
-  await paso('la voz es gratis: el estudio la hace sin preguntar; un rechazo de Flow espera al usuario', async () => {
+  await paso('la voz es gratis: el estudio la hace sin preguntar; sin una IA que siga, un rechazo espera al usuario', async () => {
     const id = await pedir('SOLOVOZ'); await post('empezar', { id, motor: 'claude' }); await libre(); await post('cambiar', { id, nota: 'Aprobado.' }); await post('empezar', { id, motor: 'claude' });
     let x = de(await libre(), id); assert.equal(x.estado, 'por-aprobar'); assert.equal(x.externos[0].archivo, `material-externo/demo/voz-${id}.wav`); assert.equal(encargos().at(-1).tope, 0);
-    const otro = await pedir('CLIPS RECHAZO'); await post('empezar', { id: otro, motor: 'claude' }); await libre(); await post('material', { id: otro, tope: 40, sigue });
-    x = de(await libre(), otro); assert.equal(x.estado, 'falta-material'); assert.ok(x.externos[1].archivo && !x.externos[2].archivo); assert.match(x.notas.at(-1).texto, /No se pudo hacer «Dos»[\s\S]*políticas/);
+    const otro = await pedir('CLIPS RECHAZO'); await post('empezar', { id: otro, motor: 'claude' }); await libre(); await post('material', { id: otro, tope: 40 });
+    x = de(await libre(), otro); assert.equal(x.estado, 'falta-material'); assert.ok(x.externos[1].archivo && !x.externos[2].archivo); assert.deepEqual(x.rechazados, [2]); assert.equal(x.google.queda, 30);
+    assert.match(x.notas.at(-1).texto, /Google Flow rechazó «Dos» por su contenido[\s\S]*Que la IA lo resuelva[\s\S]*Flow dice: va contra sus políticas/); assert.doesNotMatch(x.notas.at(-1).texto, /No se pudo hacer/);
+    const S = createRequire(import.meta.url)('../panel/sugerencias.js'); assert.match(S.nota({ ...x, sugerencias: [] })[0].texto, /sin la imagen de referencia/);
+  });
+  await paso('lo que Flow rechazó pasa a la IA y no se vuelve a pedir igual sin que lo diga el usuario', async () => {
+    const id = await pedir('CLIPS RECHAZO TERCO'); await post('empezar', { id, motor: 'claude' }); await libre(); await post('material', { id, tope: 40 }); await libre();
+    const n = encargos().length; await post('cambiar', { id, estado: 'en-proceso', nota: 'Flow rechazó «Dos» por su contenido. Propón cómo resolverlo.' }); await post('empezar', { id, motor: 'claude' });
+    let x = de(await libre(), id); assert.equal(x.fase, 'guion'); assert.equal(x.notas.at(-1).de, 'claude'); assert.equal(x.estado, 'falta-material'); assert.deepEqual(x.rechazados, [2]); assert.equal(encargos().length, n);
+    await post('material', { id, tope: 40 }); x = de(await libre(), id); assert.equal(encargos().length, n + 1); assert.deepEqual(x.rechazados, [2]); // el usuario sí puede insistir
+    const f = path.join(T, 'peticiones', id + '.json'), g = JSON.parse(fs.readFileSync(f, 'utf8')); g.externos[2].imagenes = []; fs.writeFileSync(f, JSON.stringify(g)); assert.deepEqual(de(await estado(), id).rechazados, []); // si cambia, deja de contar
+  });
+  const arreglos = (id) => ordenes().filter((o) => o.args.join(' ').includes(id) && o.args.join(' ').includes('fase=arreglo')).length;
+  await paso('un clip que Flow rechaza se corrige solo, sin permiso nuevo ni pasar del máximo, y el video sigue', async () => {
+    const id = await pedir('CLIPS RECHAZO'); await post('empezar', { id, motor: 'claude' }); await libre(); const n = encargos().length; await post('material', { id, tope: 20, sigue });
+    let x = de(await libre(), id); assert.equal(x.estado, 'por-aprobar'); assert.equal(x.propuesta, 'prueba'); assert.equal(x.fase, 'diseno'); assert.ok(x.externos.every((y) => y.archivo));
+    assert.equal(arreglos(id), 1); assert.equal(encargos().length, n + 2); assert.equal(encargos().at(-1).cosas.length, 1); assert.equal(encargos().at(-1).tope, 10); assert.equal(x.google.gastado, 20); assert.equal(x.google.queda, 0); assert.equal(x.google.arreglar, undefined);
+    assert.equal(x.notas.filter((y) => y.de === 'usuario').length, 1); assert.match(x.notas.find((y) => y.de === 'google').texto, /rechazó «Dos»[\s\S]*lo pido otra vez sin pasar de tu máximo/); assert.equal(x.notas.find((y) => /Corregí/.test(y.texto)).fase, 'arreglo');
+    const e = await pedir('CLIPS RECHAZO'); await post('empezar', { id: e, ...EN }); await libre(); await post('material', { id: e, tope: 20, sigue: EN });
+    x = de(await libre(), e); assert.equal(x.fase, 'diseno'); assert.equal(ordenes().filter((o) => o.args.join(' ').includes(e)).map((o) => o.ia + ' ' + /fase=(\w+)/.exec(o.args.join(' '))[1]).join(', '), 'opencode guion, opencode arreglo, codex diseno');
+  });
+  await paso('si Flow tampoco acepta la corrección, o cambió algo aprobado, propone y decide el usuario', async () => {
+    for (const [idea, veces, clips] of [['CLIPS RECHAZO TERCO', 2, 2], ['CLIPS RECHAZO CAMBIA', 1, 1]]) {
+      const id = await pedir(idea); await post('empezar', { id, motor: 'claude' }); await libre(); const n = encargos().length; await post('material', { id, tope: 40, sigue });
+      const x = de(await libre(), id); assert.equal(x.estado, 'por-aprobar', idea); assert.equal(x.propuesta, 'guion'); assert.equal(x.fase, 'guion'); assert.equal(x.google.gastado, 10); assert.equal(arreglos(id), veces); assert.equal(encargos().length, n + clips); assert.ok(!x.externos[2].archivo);
+    }
+  });
+  await paso('si la corrección se corta, todo queda como lo aprobó el usuario', async () => {
+    const id = await pedir('CLIPS RECHAZO TRUENA'); await post('empezar', { id, motor: 'claude' }); await libre(); await post('material', { id, tope: 40, sigue });
+    let x = de(await libre(), id); assert.equal(x.estado, 'falta-material'); assert.match(x.externos[2].prompt, /RECHAZO/); assert.deepEqual(x.rechazados, [2]); assert.equal(x.propuesta, 'guion'); assert.equal(x.google.arreglar, undefined); assert.equal(arreglos(id), 1);
+    const f = path.join(T, 'peticiones', id + '.json'), g = JSON.parse(fs.readFileSync(f, 'utf8')); g.externos[2].prompt = 'a dog says "Hola"'; g.idea = 'CLIPS'; fs.writeFileSync(f, JSON.stringify(g));
+    await post('material', { id, tope: 40, sigue }); x = de(await libre(), id); assert.equal(x.fase, 'diseno'); assert.equal(x.propuesta, 'prueba'); // el guion seguía aprobado: no se vuelve a proponer
+  });
+  await paso('si Google pide parar, no insiste; los clips subidos a mano bastan para seguir', async () => {
+    const id = await pedir('CLIPS FRENO'); await post('empezar', { id, motor: 'claude' }); await libre(); const n = encargos().length, o = ordenes().length; await post('material', { id, tope: 40, sigue });
+    let x = de(await libre(), id); assert.equal(x.estado, 'falta-material'); assert.equal(x.google.freno, true); assert.equal(x.google.gastado, 10); assert.equal(x.google.queda, 30); assert.equal(encargos().length, n + 1); assert.equal(ordenes().length, o); assert.deepEqual(x.rechazados, []);
+    assert.match(x.notas.at(-1).texto, /Google pidió parar y no hice «Dos», «Tres»[\s\S]*Flow dice: Detectamos actividad inusual/); assert.doesNotMatch(x.notas.at(-1).texto, /No se pudo hacer/);
+    const S = createRequire(import.meta.url)('../panel/sugerencias.js'); assert.match(S.nota({ ...x, sugerencias: [] })[0].texto, /gráficos/);
+    for (const i of [2, 3]) { const ruta = `material-externo/demo/a-mano-${i}.mp4`; fs.writeFileSync(path.join(T, ruta), 'x'); assert.equal((await post('externo', { id, indice: i, ruta })).codigo, 200); }
+    await post('cambiar', { id, estado: 'en-proceso', nota: 'Material subido.' }); await post('empezar', { id, motor: 'claude' });
+    x = de(await libre(), id); assert.equal(x.fase, 'diseno'); assert.equal(x.propuesta, 'prueba'); assert.equal(encargos().length, n + 1);
+    const rep = await pedir('CLIPS REPITE'), f = path.join(T, 'peticiones', rep + '.json'); await post('empezar', { id: rep, motor: 'claude' }); await libre(); // tampoco insiste solo en otro video
+    const g = JSON.parse(fs.readFileSync(f, 'utf8')); for (const y of g.externos) { const ruta = `material-externo/demo/r-${y.titulo[0]}.${/Voz/.test(y.titulo) ? 'wav' : 'mp4'}`; fs.writeFileSync(path.join(T, ruta), 'x'); y.archivo = ruta; } g.google = { queda: 30, gastado: 0 }; fs.writeFileSync(f, JSON.stringify(g));
+    await post('cambiar', { id: rep, nota: 'Aprobado.' }); await post('empezar', { id: rep, motor: 'claude' }); x = de(await libre(), rep); assert.equal(x.estado, 'falta-material'); assert.equal(encargos().length, n + 1); assert.equal((await estado()).agente.google.freno, true);
+    const sin = await pedir('CLIPS FRENO'); await post('empezar', { id: sin, motor: 'claude' }); await libre(); await post('material', { id: sin, tope: 40, sigue }); await libre();
+    await post('cambiar', { id: sin, estado: 'en-proceso', nota: 'Google pidió parar. Propón cómo terminar el video sin los clips que faltan. Falta generar: 3, 4.' }); await post('empezar', { id: sin, motor: 'claude' }); assert.equal(de(await libre(), sin).fase, 'guion');
+  });
+  await paso('lo que Flow tarda en devolver cuenta como gastado, y se reconoce la siguiente vez', async () => {
+    const id = await pedir('CLIPS RECHAZO TARDA'); await post('empezar', { id, motor: 'claude' }); await libre(); await post('material', { id, tope: 20 });
+    let x = de(await libre(), id); assert.equal(x.google.gastado, 20); assert.equal(x.google.queda, 0); assert.deepEqual(x.google.debe, { creditos: 10, saldo: 80 }); assert.match(x.notas.at(-1).texto, /todavía no devuelve 10 créditos/);
+    const f = path.join(T, 'peticiones', id + '.json'), g = JSON.parse(fs.readFileSync(f, 'utf8')); g.externos[2].prompt = 'a dog'; fs.writeFileSync(f, JSON.stringify(g));
+    await post('material', { id, tope: 10 }); let y = await libre(); x = de(y, id); assert.equal(encargos().at(-1).debe, undefined); assert.equal(x.google.gastado, 20); assert.equal(x.google.queda, 0); assert.equal(x.google.debe, undefined); assert.equal(x.google.debia, undefined); // un permiso nuevo es un máximo nuevo
+    assert.equal(y.agente.google.freno, false);
+    const o = await pedir('CLIPS RECHAZO TARDA'); await post('empezar', { id: o, motor: 'claude' }); await libre(); await post('material', { id: o, tope: 20, sigue }); // dentro del mismo permiso sí se reconoce
+    x = de(await libre(), o); assert.deepEqual(encargos().at(-1).debe, { creditos: 10, saldo: 80 }); assert.equal(encargos().at(-1).tope, 0); assert.ok(x.externos.every((z) => z.archivo)); assert.equal(x.google.gastado, 20); assert.equal(x.google.queda, 0); assert.equal(x.fase, 'diseno');
   });
   await paso('quitar la clave de la voz la borra del equipo', async () => {
     assert.equal((await post('vozQuitar', {})).codigo, 200); assert.equal((await estado()).agente.google.voz, false); assert.ok(!fs.existsSync(path.join(T, '.navegador', 'voz.json')));
     const id = await pedir('CLIPS'); await post('empezar', { id, motor: 'claude' }); await libre(); await post('material', { id, tope: 20, sigue });
     const x = de(await libre(), id); assert.equal(x.estado, 'falta-material'); assert.deepEqual(x.externos.map((y) => !!y.archivo), [false, true, true]); assert.match(x.notas.at(-1).texto, /Conectar la voz/);
+  });
+  await paso('una versión nueva entra sola: sin cortar un trabajo, a la par de la pantalla, y solo si arranca', async () => {
+    const app = path.join(T, 'panel', 'app.js'), motor = path.join(T, 'panel', 'servidor.js'), buena = fs.readFileSync(motor, 'utf8'), v1 = (await estado()).version, pantalla = async () => /versión de prueba/.test(await (await fetch(B + '/app.js')).text());
+    const cambia = async (v) => { for (let i = 0; i < 60; i++) { await W(250); try { if ((await estado()).version !== v) return; } catch { /* justo está cambiando */ } } throw new Error('No pasó a la versión nueva'); };
+    assert.ok(v1); const id = await pedir('LENTO'); await post('empezar', { id, motor: 'claude' }); await W(600);
+    fs.appendFileSync(app, '\n// versión de prueba\n'); await W(2000);
+    const s = await estado(); assert.deepEqual([s.version, s.agente.actual.id, await pantalla()], [v1, id, false]); // con un trabajo en marcha todo sigue igual
+    await post('detener', { id }); await cambia(v1); assert.ok(await pantalla()); assert.equal(p.exitCode, null);
+    const v2 = (await estado()).version; fs.writeFileSync(motor, buena + '\nesto no es un programa('); await W(2500);
+    assert.equal((await estado()).version, v2); assert.match(registro, /no arranca/); // la rota se queda fuera
+    fs.writeFileSync(motor, buena); await cambia(v2); const n = await pedir('Después de actualizar'); assert.ok(de(await estado(), n));
   });
   await paso('solo acepta pedidos de esta computadora', async () => {
     assert.equal((await post('crear', {}, 'http://otra.web')).codigo, 403);

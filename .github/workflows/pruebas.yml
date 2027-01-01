@@ -41,6 +41,8 @@ jobs:
         run: node pruebas/skills.mjs
       - name: Leer enlaces de referencia, con páginas propias
         run: node pruebas/enlaces.mjs
+      - name: Descargas y créditos de Google Flow, con avisos simulados
+        run: node pruebas/descargas.mjs
       - name: Sacar un video de verdad
         run: node pruebas/render.mjs
       - name: Instalar lo opcional, el creador de efectos de sonido

@@ -21,11 +21,19 @@ Sigue el flujo obligatorio de `CLAUDE.md` y las instrucciones del comando según
 `imagen` → mismo flujo que `crear`, con un post fijo en vez de video.
 `virales` → sigue `virales.md`; no lleva guion ni aprobación: al terminar pon `lista` y deja el resumen en una nota.
 - `marca`, `formato`, `duracion`, `idea` y `archivos` ya son el brief: pregunta solo lo que falte.
-- `enlaces` = videos o páginas que el usuario puso de referencia. El panel ya los abrió: antes de proponer el guion lee el `enlace.json` de
-  cada `carpeta` y mira sus `imagenes` (`inicio.jpg` es el arranque; las hojas `video-*.jpg` recorren el video, con el segundo en cada cuadro).
-  Aplica la regla 6b de `CLAUDE.md`. En la nota del guion di en 2 o 3 frases qué tomas de cada uno, con el segundo en que se ve, y qué cambias
-  para la marca. Cuenta solo lo que se aprecia en los cuadros: lo que pase entre uno y otro, como una animación, no se ve. Si `leido` es `no`
-  o `datos`, díselo con su `motivo` y sigue con la idea: no imagines cómo era ni busques otra forma de abrirlo.
+- `enlaces` = videos o páginas de referencia. Sirven para dos cosas: **cómo se ve** y **cómo engancha**. El tema no sale de ahí, sino de `idea` y
+  de la marca; si la idea no lo dice, propón uno propio. El panel ya los abrió: antes del guion lee el `enlace.json` de cada `carpeta` y mira
+  sus `imagenes` (`inicio.jpg` es el gancho; `estilo.jpg`, unos cuadros en grande; las hojas `video-*.jpg` recorren el video, con el segundo en
+  cada cuadro). Aplica la regla 6b de `CLAUDE.md`. La nota del guion lleva un apartado **De tu referencia**, con el segundo en que se ve cada cosa:
+  - *Cómo se ve*: técnica (video real, dibujo, 3D, píxeles…), encuadre y cámara, luz y color, letra y lugar de los textos, gráficos y ritmo; y
+    cómo queda en este video.
+  - *Gancho*: qué se ve y qué se lee al empezar, por qué hace quedarse, y el de este video, con frase y escena propias.
+  - *Qué cambia*: lo que no va con la ficha o no se puede copiar, y qué pones en su lugar.
+
+  Si pide "el mismo estilo", el parecido se tiene que notar de un vistazo en la imagen y en el arranque. Quien diseña y quien revisa vuelven a mirar
+  esas imágenes y las comparan con cuadros de la prueba. Cuenta solo lo que se aprecia: lo que pase entre un cuadro y otro no se ve. Si `leido` es
+  `no` o `datos`, díselo con su `motivo` y sigue con la idea: no imagines cómo era ni busques otra forma de abrirlo.
+  Si la idea o una nota del usuario traen un enlace que no está en `enlaces`, ábrelo tú como dice esa misma regla.
 - `copys` lista las redes para las que el panel pedirá los textos al terminar (`/copys`). No los escribas tú ni los pongas en notas.
 - `skills` = cuáles pidió usar y cuáles no quiere en este video (sección 6).
 - `duracion` vacía = el usuario no quiso fijarla: propón una en el guion y di por qué. No la preguntes ni pares por eso.
@@ -95,11 +103,27 @@ guion, genera todo y el video sigue solo. En la nota di cuántos clips son y par
 - **`imagenes`** (hasta 3) mantiene iguales las caras, la ropa y los lugares. `{ "de": "<título de otro clip>", "segundo": n }` usa un cuadro de
   ese clip; `{ "ruta": "…" }`, una imagen de la propia marca, por ejemplo la foto del producto. Si algo se repite de un clip a otro, ponla siempre y escribe
   en el `prompt` "the same … of the reference image". Con `"como": "inicio"` o `"final"` es el primer o el último cuadro del clip.
+  La imagen también contagia la cámara: una toma desde el techo no sirve para pedir una de lado. Elige un cuadro visto desde el mismo ángulo o, si no
+  hay, describe el clip solo con palabras.
   Nunca uses la foto de una persona real si el usuario no lo pidió.
-- El panel llena `archivo` y te vuelve a llamar. **Mira cada pieza antes de construir**: `ffprobe`, una hoja de fotogramas del clip y la transcripción de la voz.
+- El panel llena `archivo` y te vuelve a llamar. **Mira cada pieza antes de construir**: `ffprobe`, una hoja de fotogramas del clip y la
+  transcripción de la voz, que ya viene hecha (sección 4b). Un clip puede llegar en 720p si Flow no entregó el de 1080p: sirve, no lo repitas por eso.
 - **Si un clip salió mal** y se notará en el video (caras o ropa que cambian, manos deformes, algo que no se pidió): corrige su `prompt`, deja su
   `archivo` en `""`, explica en una nota qué falló y pon `falta-material`. El panel lo repite solo si queda algo de los créditos autorizados;
-  si no, le pregunta al usuario. Una repetición por clip, no más. No cambies un `prompt` para esquivar un rechazo por contenido: propón otra escena.
+  si no, le pregunta al usuario. Una repetición por clip, no más.
+- **Si Flow rechazó un clip por su contenido** (lo dice la nota de `google`), pedirlo igual da lo mismo. La primera vez el panel te llama con
+  `fase=arreglo` para que lo corrijas, y él lo pide otra vez sin preguntar, dentro del máximo que autorizó el usuario. Compáralo con los que sí salieron:
+  - Si la escena y los personajes son propios, el filtro puede haber confundido a un personaje animado con otro conocido. Si llevaba imagen de
+    referencia, quítala: ya pasó, y la misma escena sin ella sí salió. Describe entero a cada personaje y lugar, con las mismas palabras que en un
+    clip que sí salió, y quita lo que solo está en el rechazado. Haz lo mismo con los demás pendientes que tengan ese problema.
+    **Misma escena, mismo título y las mismas frases**, en el mismo orden: el panel lo comprueba. Cambia solo `prompt` e `imagenes`.
+  - Si lo que choca es la escena, o un personaje, una marca o una persona que existe, no busques palabras para que pase: propón otra escena.
+    Lo mismo si ya se corrigió una vez y Flow lo volvió a rechazar.
+
+  Si propones otra escena, deja `por-aprobar` con `propuesta: "guion"` y di qué cambia, cuántos clips faltan y las demás salidas: la otra calidad
+  del panel, que usa otro modelo, o gráficos. Conserva en `externos` los clips que el usuario pidió mientras no decida quitarlos.
+- **Si Google pidió parar** (actividad inusual o un límite), nadie insiste: ni el panel ni tú. Los clips que falten los sube el usuario o, si pide
+  terminar sin ellos, propón cómo contar esas escenas con lo que ya hay y con gráficos.
 - **Otras herramientas** (`Gemini`, `ElevenLabs`, `CapCut`, `Canva`…) las usa el usuario a mano: pídelas igual en `externos`, solo si no hay otra forma, y
   explica en la nota para qué es cada pieza. Nunca las abras tú ni gastes sus créditos.
 - Una nota "Material subido." o "Listo: …" del panel te da paso. Si alguna pieza falta o no sirve, sigue lo que diga el usuario o propón otra solución.
@@ -120,10 +144,15 @@ guion, genera todo y el video sigue solo. En la nota di cuántos clips son y par
 **Si no es de HeyGen**, va en `externos` con un solo elemento: `herramienta` (`Google AI Studio`, `Voicebox`, `VoiceStudio`, `Fish Audio` o
 `Tu grabación`), `titulo` "Voz del video", `prompt` **solo** con el texto a leer, `duracion`, e `indicaciones` en una frase: idioma
 español de México, tipo de voz, tono y ritmo (en Google AI Studio, "una sola persona"). Si ya hay un audio que sirva, úsalo y no pidas otro.
-- Cuando llegue el audio, haz el paso 4. Si dice algo distinto de lo aprobado, avisa; no lo cambies tú.
+- Cuando llegue el audio, comprueba que dice lo aprobado con su transcripción. Si cambia el sentido, avisa; no lo cambies tú.
 - El plan gratis de Fish Audio es solo para uso personal, no para un negocio: con `fish`, dilo en la nota del guion.
 - Si la ficha tiene una voz fija y se eligió otra, di en el guion que el video sonará distinto a los anteriores.
 - Nada de clonar la voz de una persona sin su permiso.
+
+**La transcripción, una sola vez.** La voz que hace el estudio ya llega con la suya: `borradores/navegador/[id]/voz-[id].palabras.json`, con cada palabra y
+su segundo (`palabras`) y lo que no coincide con el texto aprobado (`diferencias`). Si su `duracion` es la del audio, úsala y no la repitas. Si no está
+o la voz vino de otro lado, tarda cerca de un minuto: `python herramientas/transcribir.py <voz> --guion <texto.txt> -o <proyecto>/voz.palabras.json`.
+Una diferencia suelta (un plural, un nombre, un número) suele ser de la transcripción y no de la voz.
 
 **HeyGen (`ia`):**
 1. El guion incluye el **texto exacto** de la voz, quién habla (la voz de `marca.md`; si no hay, propón 2 o 3 de la lista) y
@@ -131,7 +160,7 @@ español de México, tipo de voz, tono y ritmo (en Google AI Studio, "una sola p
 2. Voces en español (no gasta): `node herramientas/voces.mjs`. La voz de una marca no se usa en otra sin permiso.
 3. Genera todo en una sola llamada: `node .claude/skills/media-use/audio/scripts/heygen-tts.mjs guion.txt -o voz.wav --words voz.json
    --lang es-MX --voice <id> [--speed 1.05]`. Si dice que venció la sesión: `npx hyperframes auth refresh`, una vez.
-4. Comprueba con faster-whisper que dice lo aprobado y saca los tiempos de sus palabras antes de animar (`docs/GUIA-VIDEO-EXPLICATIVO-3D.md`).
+4. Transcríbela como se explica arriba: comprueba que dice lo aprobado y usa los tiempos de sus palabras para animar (`docs/GUIA-VIDEO-EXPLICATIVO-3D.md`).
 5. Si HeyGen falla o se acabó el plan, no pagues, no pidas claves ni cambies de motor: usa `falta-material` con el texto (`herramienta`:
    `HeyGen`) y explícalo; di que puede elegir una herramienta gratis en "Editar" → Voz. No imites la voz de una persona real sin su permiso.
 
@@ -140,13 +169,19 @@ Si los argumentos traen `fase=`, varios agentes se reparten la petición. Haz **
 
 | Fase | Qué haces | Cómo la dejas |
 |---|---|---|
+| `arreglo` | Corriges en `externos` los clips que Flow rechazó, y nada más (sección 4). Puede llegar también sin equipo | Si es la misma escena, `en-proceso` y una nota de dos líneas con lo que cambiaste. Si no se puede sin cambiarla, `por-aprobar` con tu propuesta |
 | `guion` | Propones guion, escenas y mapa de ritmo. No construyes nada. Sé concreto (textos exactos, tiempos, tomas con archivo y segundo, colores): otro agente lo construirá solo con lo que escribas. Si lleva voz o clips, `externos` completa | `por-aprobar`, `propuesta: "guion"` |
-| `diseno` | Construyes el guion aprobado (o aplicas los `Cambios:`), corres `check`, `snapshot`, render `draft` y la mezcla (`sonido.py mejorar` y `version`). No cambias textos ni historia: si algo no se puede hacer, lo dices en la nota | `en-proceso` y una nota con la ruta del proyecto, la ruta de la prueba y lo que te costó o dejaste dudoso. El panel la pasa a revisión |
-| `revision` | Compruebas la prueba del otro agente contra el guion aprobado, `marca.md` y las notas: míralo de verdad (fotogramas de cada escena, `qa_video.py`, `ffprobe`, `sonido.py revisar`). **Corrige tú mismo** lo que falle y saca otra prueba con el número siguiente, sin borrar la anterior | `por-aprobar`, `propuesta: "prueba"` y una nota para el usuario: qué encontraste, qué corregiste, qué no pudiste comprobar y la ruta de la prueba buena |
+| `diseno` | Construyes el guion aprobado (o aplicas los `Cambios:`), con las imágenes de `enlaces` delante si las hay, corres `check`, `snapshot`, render `draft` y la mezcla (`sonido.py mejorar` y `version`). No cambias textos ni historia: si algo no se puede hacer, lo dices en la nota | `en-proceso` y una nota con la ruta del proyecto, la ruta de la prueba y lo que te costó o dejaste dudoso. El panel la pasa a revisión |
+| `revision` | Compruebas la prueba del otro agente contra el guion aprobado, `marca.md`, las imágenes de `enlaces` y las notas: míralo de verdad (fotogramas de cada escena, `qa_video.py`, `ffprobe`, `sonido.py revisar`). **Corrige tú mismo** lo que falle y saca otra prueba con el número siguiente, sin borrar la anterior | `por-aprobar`, `propuesta: "prueba"` y una nota para el usuario: qué encontraste, qué corregiste, qué no pudiste comprobar y la ruta de la prueba buena |
 | `final` | Render final de la prueba aprobada, `ffprobe`, `sonido.py revisar`, registro | `lista` + `resultado` |
 
 Pasar de `diseno` a `revision` no necesita al usuario; el guion y la prueba sí, siempre. Si en cualquier fase te falta un dato,
 usa `por-aprobar` con `propuesta: "preguntas"`; si falta un clip externo, `falta-material`.
+
+**Sin repetir trabajo.** Lo que más tarda es esperar a la computadora:
+- `check` completo, **uno solo**: con todo armado y antes del render, porque tarda varios minutos. Mientras ajustas basta con `lint` y
+  `snapshot --at <los segundos que cambiaste>`. Si el completo marca algo, corrígelo y repite solo `check --at <esos segundos>`.
+- **Un render por fase:** revisa y corrige todo junto antes de sacarlo.
 
 Los MP4 (prueba y final) se sacan con `python herramientas/render_mp4.py`, nunca con `hyperframes render` directo (ver `CLAUDE.md`).
 El sonido se mezcla y se revisa con `python herramientas/sonido.py` (`docs/TECNICAS-AVANZADAS.md`, sección 3b): `mejorar` y `version` sobre la

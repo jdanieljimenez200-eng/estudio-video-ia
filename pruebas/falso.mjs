@@ -43,21 +43,31 @@ if (busca) {
   if (/FALLA/.test(p.idea) && ia === 'opencode') { dice({ type: 'error', error: { name: 'ProviderError', data: { message: 'Sin saldo en el proveedor' } } }); process.exit(1); }
   if (/TOCA/.test(p.idea)) fs.writeFileSync('entrada/demo/crudo.txt', 'cambiado');
   if (/SKILLS/.test(p.idea)) abreSkills();
+  // Corregir el clip que Flow rechazó: bien, cambiando una frase (CAMBIA), sin acertar (TERCO) o sin terminar (TRUENA).
+  if (/fase=arreglo/.test(todo)) {
+    const x = p.externos.find((y) => !y.archivo && /RECHAZO/.test(y.prompt));
+    x.prompt = /TERCO/.test(p.idea) ? x.prompt + ' otra vez' : x.prompt.replace(' RECHAZO', /CAMBIA/.test(p.idea) ? ' says "Adiós"' : ''); x.imagenes = [];
+    p.estado = 'en-proceso'; p.propuesta = 'prueba'; p.notas.push({ de: ia, fecha: '2026-01-01T10:00', texto: `Corregí «${x.titulo}»` });
+    fs.writeFileSync(f, JSON.stringify(p)); if (/TRUENA/.test(p.idea)) process.exit(1);
+    fin('ok'); process.exit();
+  }
   p.estado = /OLVIDA/.test(p.idea) ? 'en-proceso' : 'por-aprobar';
   p.propuesta = p.fase === 'guion' ? 'guion' : 'prueba';
   p.sugerencias = ['Aprobado. Haz el final', 'cambios: todo', 7, `Idea de ${ia}`, 'x'.repeat(300), 'Tres', 'Cuatro'];
   // Voz y clips: los pide con el guion (CLIPS), solo la voz al construir (SOLOVOZ) o vuelve a pedir uno que salió mal (REPITE).
   const voz = { herramienta: 'Google AI Studio', titulo: 'Voz del video', prompt: 'Hola a todos', indicaciones: 'Voz Puck, cercana', archivo: '' };
-  if (/CLIPS/.test(p.idea) && p.fase === 'guion') p.externos = [voz, ...['Uno', 'Dos'].map((titulo, i) => ({ herramienta: 'Google Flow', titulo, prompt: 'a dog' + (/RECHAZO/.test(p.idea) && i ? ' RECHAZO' : ''), formato: '9:16', duracion: '8 s', archivo: '', imagenes: i ? [{ de: 2, segundo: 5 }, { ruta: 'entrada/otra/x.png' }] : [] }))];
+  const malo = /RECHAZO|FRENO/.exec(p.idea)?.[0];
+  if (/CLIPS/.test(p.idea) && p.fase === 'guion') p.externos = [voz, ...['Uno', 'Dos', ...(malo === 'FRENO' ? ['Tres'] : [])].map((titulo, i) => ({ herramienta: 'Google Flow', titulo, prompt: 'a dog says "Hola"' + (malo && i === 1 ? ' ' + malo + (/TARDA/.test(p.idea) ? ' TARDA' : '') : ''), formato: '9:16', duracion: '8 s', archivo: '', imagenes: i ? [{ de: 2, segundo: 5 }, { ruta: 'entrada/otra/x.png' }] : [] }))];
   if (/SOLOVOZ/.test(p.idea) && p.fase === 'diseno' && !p.externos.length) { p.externos = [voz]; p.estado = 'falta-material'; }
   if (/REPITE/.test(p.idea) && p.fase === 'diseno' && !p.notas.some((n) => /repetir/.test(n.texto))) { p.externos[1].archivo = ''; p.estado = 'falta-material'; p.notas.push({ de: ia, fecha: '2026-01-01T10:00', texto: 'Hay que repetir uno' }); }
+  if (/TERCO/.test(p.idea) && p.fase === 'guion' && p.google) p.estado = 'falta-material'; // deja el clip rechazado como estaba
   if (/TERMINA/.test(p.idea)) { p.resultado = `salida/demo/2026-01/demo_reel_${id}_2026-01-03_9x16.mp4`; fs.mkdirSync(path.dirname(p.resultado), { recursive: true }); fs.writeFileSync(p.resultado, 'x'); p.estado = 'lista'; }
   p.notas.push({ de: ia, fecha: '2026-01-01T10:00', texto: `Hecho por ${ia} en ${p.fase}` });
   fs.writeFileSync(f, JSON.stringify(p));
   fin('ok');
 }
 
-// La ventana de Google, simulada: cada clip cuesta 10 créditos.
+// La ventana de Google, simulada: cada clip cuesta 10 créditos. `gastado` es siempre el total del encargo.
 async function ventanaDeGoogle() {
   const di = (o) => console.log(JSON.stringify(o)), pausa = (ms) => new Promise((r) => setTimeout(r, ms));
   if (a[1] === 'entrar') {
@@ -65,15 +75,18 @@ async function ventanaDeGoogle() {
     fs.mkdirSync('.navegador', { recursive: true }); fs.writeFileSync('.navegador/estudio.json', JSON.stringify({ sesion: 'si', saldo: 100, precios: [{ nombre: 'Bueno', costo: 24 }, { nombre: 'Lite', costo: 10 }] }));
     return di({ listo: true });
   }
-  const E = JSON.parse(fs.readFileSync(a[2], 'utf8')); let queda = E.tope;
+  const anota = (x) => { const g = '.navegador/estudio.json'; fs.writeFileSync(g, JSON.stringify({ ...JSON.parse(fs.readFileSync(g, 'utf8')), ...x })); };
+  const E = JSON.parse(fs.readFileSync(a[2], 'utf8')); let queda = E.tope + (E.debe?.creditos || 0), debe = null, alto = null;
   fs.appendFileSync('encargos.jsonl', JSON.stringify(E) + '\n');
-  di({ proyecto: 'https://flow.google.com/project/demo', saldo: 100 });
+  di({ proyecto: 'https://flow.google.com/project/demo', saldo: 100, gastado: E.tope - queda });
   for (const c of E.cosas) {
     di({ paso: c.titulo + ': 35 %', indice: c.indice }); await pausa(/LENTO/.test(c.texto) ? 60000 : 150);
     const cuesta = c.tipo === 'clip' ? 10 : 0, f = path.join(E.carpeta, c.nombre + (cuesta ? '.mp4' : '.wav'));
-    if (/RECHAZO/.test(c.texto)) { di({ fallo: c.indice, motivo: 'Flow no pudo hacerlo: va contra sus políticas', creditos: 0 }); continue; }
-    if (cuesta > queda) { di({ fallo: c.indice, motivo: `Cada clip cuesta 10 créditos y de los que autorizaste quedan ${queda}.`, creditos: 0 }); continue; }
-    queda -= cuesta; fs.writeFileSync(f, 'archivo de ' + c.titulo); di({ hecho: c.indice, archivo: f, creditos: cuesta, modelo: 'Lite' });
+    if (alto) { di({ fallo: c.indice, ...alto }); continue; }
+    if (/FRENO/.test(c.texto)) { di({ fallo: c.indice, motivo: 'Flow no pudo hacerlo: Detectamos actividad inusual.', freno: true, gastado: E.tope - queda }); anota({ freno: Date.now() }); alto = { motivo: 'No lo pedí: Google ya había pedido parar.', freno: true }; continue; }
+    if (/RECHAZO/.test(c.texto)) { if (/TARDA/.test(c.texto)) { queda -= 10; debe = { creditos: 10, saldo: 80 }; } di({ fallo: c.indice, motivo: 'Flow no pudo hacerlo: va contra sus políticas', rechazo: true, gastado: E.tope - queda }); continue; }
+    if (cuesta > queda) { di({ fallo: c.indice, motivo: `Cada clip cuesta 10 créditos y de los que autorizaste quedan ${queda}.`, gastado: E.tope - queda }); continue; }
+    queda -= cuesta; fs.writeFileSync(f, 'archivo de ' + c.titulo); if (cuesta) anota({ freno: 0 }); di({ hecho: c.indice, archivo: f, modelo: 'Lite', gastado: E.tope - queda });
   }
-  di({ saldo: 100 - (E.tope - queda) }); di({ listo: true });
+  di({ saldo: 100 - (E.tope - queda), gastado: E.tope - queda, debe }); di({ listo: true });
 }

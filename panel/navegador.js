@@ -37,6 +37,17 @@ async function abrir() {
     });
   } catch { throw new Error('No pude abrir la ventana del estudio. Si ya hay una abierta, ciérrala y vuelve a intentarlo.'); }
 }
+// Un corte de la conexión no es motivo para rendirse: se intenta otra vez, esperando un poco más cada vez.
+const sinRed = (t) => /net::ERR_|ECONNRE|socket hang up/i.test(t);
+async function ir(p, url, pausas = [3000, 10000, 30000]) {
+  for (let i = 0; ; i++) {
+    try { return await p.goto(url, { waitUntil: 'domcontentloaded' }); } catch (e) {
+      if (!sinRed(e.message)) throw e;
+      if (i === pausas.length) throw Object.assign(paraTodo('No hay conexión con Google Flow. Revisa tu internet y vuelve a intentarlo.'), { red: true });
+      cuenta({ paso: 'Se cortó la conexión con Flow: lo intento otra vez' }); await espera(pausas[i]);
+    }
+  }
+}
 // Con sesión, Google pone en la página el botón de la cuenta, que lleva a “cerrar sesión”.
 async function conSesion(p, veces = 20) {
   for (let i = 0; i < veces; i++, await espera(700)) if (await p.evaluate(() => location.host === 'flow.google.com' && !!document.querySelector('[href*="accounts.google.com/SignOutOptions"]')).catch(() => false)) return true;
@@ -49,7 +60,7 @@ async function sesion() {
   const b = await abrir();
   try {
     const p = (await b.pages())[0];
-    await p.goto(FLOW, { waitUntil: 'domcontentloaded' });
+    await ir(p, FLOW);
     const bien = await conSesion(p);
     anotaSesion(bien);
     if (!bien) throw new Error('Todavía no hay una sesión de Google en la ventana del estudio.');
@@ -113,23 +124,45 @@ async function sinAvisos(p) {
   const novedades = await busca(p, '.flow-changelog-dialog-panel button', icono('close')) || await busca(p, 'button', /^\s*(skip|omitir|saltar)\s*$/i);
   if (novedades) await pulsa(novedades);
 }
+// ¿Es el mismo clip, aunque venga en otro tamaño? Compara un cuadro diminuto por segundo: igual da menos de 2; dos clips distintos, más de 15.
+function mismoClip(a, b) {
+  const [x, y] = [a, b].map((f) => spawnSync('ffmpeg', ['-v', 'error', '-i', f, '-an', '-vf', 'fps=1,scale=16:16:flags=area,format=gray', '-f', 'rawvideo', '-'], { windowsHide: true }).stdout || []);
+  const n = Math.min(x.length, y.length);
+  let suma = 0;
+  for (let i = 0; i < n; i++) suma += Math.abs(x[i] - y[i]);
+  return n > 0 && suma / n < 6;
+}
 // Lo que se descargue va directo a la carpeta del encargo, sin pasar por Descargas.
 async function descargasEn(b, dir) {
-  const c = await b.target().createCDPSession(), nombres = new Map(), hechas = [];
+  const c = await b.target().createCDPSession(), bajas = new Map(), ajenos = [];
   fs.mkdirSync(dir, { recursive: true });
-  c.on('Browser.downloadWillBegin', (e) => nombres.set(e.guid, e.suggestedFilename));
-  c.on('Browser.downloadProgress', (e) => { if (e.state !== 'inProgress') hechas.push({ ok: e.state === 'completed', archivo: path.join(dir, e.guid), nombre: nombres.get(e.guid) || '' }); });
+  c.on('Browser.downloadWillBegin', (e) => bajas.set(e.guid, { archivo: path.join(dir, e.guid), nombre: e.suggestedFilename || '', estado: 'inProgress', visto: Date.now() }));
+  c.on('Browser.downloadProgress', (e) => { const d = bajas.get(e.guid); if (d) Object.assign(d, { estado: e.state, visto: Date.now() }); });
   await c.send('Browser.setDownloadBehavior', { behavior: 'allowAndName', downloadPath: dir, eventsEnabled: true });
-  return async (e, base, ms) => {
-    const antes = hechas.length;
-    await e.evaluate((x) => x.click());
-    for (const fin = Date.now() + ms; hechas.length === antes; await espera(300)) if (Date.now() > fin) throw new Error('La descarga no llegó a empezar.');
-    const d = hechas.at(-1), ext = path.extname(d.nombre).toLowerCase() || '.bin';
-    if (!d.ok) throw new Error('La descarga se cortó.');
-    let f = path.join(dir, base + ext);
-    for (let i = 2; fs.existsSync(f); i++) f = path.join(dir, `${base}-${i}${ext}`);
-    fs.renameSync(d.archivo, f);
-    return f;
+  return {
+    vistas: () => new Set(bajas.keys()),
+    // Un clip que se quedó esperando su 1080p: si aparece más tarde, se reconoce por la imagen y no se confunde con el que toque entonces.
+    tarde: (archivo) => ajenos.push(archivo),
+    // Pulsa y espera el archivo. `previas`: las descargas que ya se conocían antes de pedir este clip.
+    async pide(e, base, ms, previas) {
+      await e.evaluate((x) => x.click());
+      for (const fin = Date.now() + ms; ; await espera(300)) {
+        const nuevas = [...bajas].filter(([guid]) => !previas.has(guid)), lista = nuevas.find(([, d]) => d.estado !== 'inProgress');
+        if (!lista) {
+          // Si ya está bajando se la deja terminar, mientras avance.
+          if (Date.now() > fin && !nuevas.some(([, d]) => Date.now() - d.visto < 20000)) throw new Error('La descarga no llegó a empezar.');
+          continue;
+        }
+        const [guid, d] = lista, ext = path.extname(d.nombre).toLowerCase() || '.bin';
+        previas.add(guid);
+        if (d.estado !== 'completed') throw new Error('La descarga se cortó.');
+        if (ajenos.some((a) => mismoClip(a, d.archivo))) { fs.rmSync(d.archivo, { force: true }); continue; }
+        let f = path.join(dir, base + ext);
+        for (let i = 2; fs.existsSync(f); i++) f = path.join(dir, `${base}-${i}${ext}`);
+        fs.renameSync(d.archivo, f);
+        return f;
+      }
+    },
   };
 }
 
@@ -180,7 +213,7 @@ async function eligeModelo(p, c, faltan, E) {
   const con = precios.filter((m) => m.costo !== null).sort((a, b) => b.costo - a.costo);
   if (!con.length) throw paraTodo('Flow no dice cuántos créditos cuesta el clip, así que no generé nada.');
   anota({ precios: con });
-  return ((E.calidad === 'mejor' && con.find((m) => m.costo * faltan <= E.queda)) || con.at(-1)).nombre;
+  return ((E.calidad === 'mejor' && con.find((m) => m.costo * faltan <= E.queda + E.falta)) || con.at(-1)).nombre;
 }
 async function saldo(p) {
   try {
@@ -195,7 +228,7 @@ async function saldo(p) {
   } catch { return null; }
 }
 async function entraProyecto(p, url) {
-  await p.goto(url || FLOW, { waitUntil: 'domcontentloaded' });
+  await ir(p, url || FLOW);
   if (!await conSesion(p)) { await vigila(p); anotaSesion(false); throw paraTodo('Google pide iniciar sesión otra vez. Pulsa “Conectar con Google” en el panel.'); }
   anotaSesion(true);
   await sinAvisos(p);
@@ -214,7 +247,7 @@ async function entraProyecto(p, url) {
 // La imagen que se sube: un archivo tal cual, o un cuadro de un video ya hecho.
 function imagenDe(E, x, n) {
   const de = x.archivo || E.hechos[x.indice];
-  if (!de) throw new Error('Falta el clip del que salía su imagen de referencia.');
+  if (!de) throw new Error('Antes hace falta otro clip: de ahí sale su imagen de referencia.');
   if (/\.(png|jpe?g|webp)$/i.test(de)) return de;
   const dura = parseFloat(spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', de], { encoding: 'utf8', windowsHide: true }).stdout) || 8;
   const f = path.join(E.carpeta, `estudio-${path.basename(E.carpeta)}-${n}.png`), t = Math.max(0, Math.min(Number.isFinite(x.segundo) ? x.segundo : dura * 0.75, dura - 0.2));
@@ -244,15 +277,35 @@ async function ponImagen(p, archivo, como) {
   await pulsa(await esperaA(p, '.cdk-overlay-pane button:not([disabled])', /^\s*(agregar a la instrucci[oó]n|add to prompt|usar\b|use\b|seleccionar|select)/i, 'el botón de usar la imagen', { ultimo: true }));
   await espera(700);
 }
-async function haceClip(p, descarga, E, c, faltan) {
+// ---------- las cuentas ----------
+// Un clip que Flow no pudo hacer no se cobra, pero el reembolso tarda unos minutos en verse en el saldo. Hasta entonces cuenta como gastado
+// (`E.falta`), para no pasar nunca del máximo. Si al terminar no ha vuelto, se reconoce en el encargo siguiente (`E.debe`).
+const gastado = (E) => (E.tope || 0) - E.queda;
+function cuadra(E, ahora) {
+  if (ahora === null || E.antes === null) return 0;
+  const vuelto = Math.max(0, Math.min(E.falta, gastado(E) - (E.antes - ahora)));
+  E.queda += vuelto; E.falta -= vuelto;
+  return vuelto;
+}
+function abreCuentas(E, ahora) { E.falta = E.debe?.creditos || 0; E.antes = E.debe && ahora !== null ? E.debe.saldo : ahora; cuadra(E, ahora); }
+
+// Un rechazo por el contenido (sus reglas o los derechos de otros) saldría igual si se repite.
+const porContenido = (t) => /pol[ií]tic|polic|normas|violat|infring|prominent|safety|segurid|menor|minor|terceros|third.part|derechos|copyright/i.test(t);
+// Google pide parar: vio un uso raro en la cuenta, o por ahora no deja pedir más. No se insiste ni se rodea: ahí se detiene todo.
+const frena = (t) => /actividad (inusual|sospechosa)|(unusual|suspicious) activity|demasiad[ao]s? (solicitudes|peticiones|r[aá]pido)|too (many requests|quickly)|l[ií]mite (diario|de uso|de generaciones)|(daily|usage|rate) limit|cuota|quota/i.test(t);
+// El aviso de Flow, sin los nombres de los iconos que lleva dentro ni lo del reembolso, que se comprueba con el saldo.
+const loQueDice = (t) => corto(t.replace(/\b[a-z]+(_[a-z0-9]+)+\b/g, '').replace(/^\s*(warning|error|info|report)\b/i, '').replace(/(\s+(refresh|undo|replay|close))+\s*$/i, '').replace(/\s*(Se te reembolsar|You(.ll| will) be refunded)[\s\S]*$/i, '')).slice(0, 500);
+async function haceClip(p, descargas, E, c, faltan) {
   await sinAvisos(p);
   const limpia = await busca(p, 'flow-base-prompt-box button', icono('close')); if (limpia) await pulsa(limpia); // restos del clip anterior
   if (!E.modelo) { cuenta({ paso: 'Compara lo que cuesta cada modelo de Flow' }); E.modelo = await eligeModelo(p, c, faltan, E); }
   await ajusta(p, c, E.modelo);
   const pide = await costo(p);
   if (pide === null) throw paraTodo('Flow no dice cuántos créditos cuesta el clip, así que no generé nada.');
-  if (pide > E.queda) throw paraTodo(`Cada clip cuesta ${pide} créditos y de los que autorizaste quedan ${E.queda}.`);
   await p.keyboard.press('Escape'); await espera(400);
+  // Si va a alcanzar en cuanto Flow devuelva lo que no hizo, se le dan unos minutos.
+  for (let i = 0; i < 12 && pide > E.queda && pide <= E.queda + E.falta; i++) { cuenta({ paso: `${c.titulo}: espero a que Flow devuelva ${E.falta} créditos`, indice: c.indice }); await espera(15000); cuadra(E, await saldo(p)); }
+  if (pide > E.queda) throw paraTodo(`Cada clip cuesta ${pide} créditos y de los que autorizaste quedan ${E.queda}.${E.falta ? ` Flow todavía no devuelve ${E.falta} de un clip que no hizo: vuelve a intentarlo en unos minutos.` : ''}`);
   for (const [i, x] of (c.imagenes || []).entries()) await ponImagen(p, imagenDe(E, x, `${c.indice}-${i}`), x.como);
   const caja = await p.waitForSelector('[role=textbox][contenteditable=true]', { visible: true });
   await llena(p, caja, corto(c.texto)); // en una sola línea: un salto podría enviarlo antes de tiempo
@@ -273,38 +326,103 @@ async function haceClip(p, descarga, E, c, faltan) {
       return { hay: true, mal: mal ? dice(mal) || 'sin explicación' : '', va: !!f.querySelector('flow-pending-tile'), pct: /(\d+)\s*%/.exec(dice(f))?.[1] };
     }, FICHA).catch(() => ({ hay: visto, va: true }));
     visto ||= v.hay;
-    if (v.mal) throw Object.assign(new Error('Flow no pudo hacerlo: ' + corto(v.mal.replace(/\b[a-z]+(_[a-z0-9]+)+\b/g, '')).slice(0, 300)), { pide });
-    if (v.hay && !v.va) break;
+    if (v.mal) { const freno = frena(v.mal); if (freno) anota({ freno: Date.now() }); throw Object.assign(new Error('Flow no pudo hacerlo: ' + loQueDice(v.mal)), { pide, freno }); }
+    if (v.hay && !v.va) { anota({ freno: 0 }); break; }
     if (v.pct) cuenta({ paso: `${c.titulo}: ${v.pct} %`, indice: c.indice });
     await sinAvisos(p);
-    if (!visto && Date.now() - ini > 45000) { E.queda += pide; throw new Error('Flow no empezó el clip.' + (v.aviso ? ' Dice: ' + v.aviso.slice(0, 300) : '')); }
-    if (Date.now() - ini > 720000) throw new Error('Flow tardó más de 12 minutos con este clip. Búscalo en tu proyecto de Flow.');
+    if (!visto && Date.now() - ini > 45000) { const freno = frena(v.aviso || ''); if (freno) anota({ freno: Date.now() }); E.queda += pide; throw Object.assign(new Error('Flow no empezó el clip.' + (v.aviso ? ' Dice: ' + v.aviso.slice(0, 300) : '')), { freno }); }
+    if (Date.now() - ini > 720000) throw Object.assign(new Error('Flow tardó más de 12 minutos con este clip. Búscalo en tu proyecto de Flow.'), { pagado: true, entrar: true });
   }
   cuenta({ paso: `${c.titulo}: lo descargo`, indice: c.indice });
-  return { archivo: await bajaClip(p, descarga, c.nombre), creditos: pide, modelo: E.modelo };
+  // Si no se puede descargar, el clip ya está hecho y pagado: no se vuelve a generar.
+  const archivo = await bajaClip(p, descargas, c.nombre).catch((e) => { throw Object.assign(e, { pagado: true }); });
+  return { archivo, creditos: pide, modelo: E.modelo };
 }
-// En 1080p si tu plan lo incluye sin gastar créditos; si no, en el tamaño original.
-async function bajaClip(p, descarga, nombre) {
-  let ultimo;
-  for (const tam of ['1080p', '720p']) {
-    const ficha = await p.$(FICHA + '[data-estudio=nuevo]') || await p.$(FICHA);
-    await ficha.evaluate((e) => e.scrollIntoView({ block: 'center' })); await ficha.hover(); await espera(700);
-    const mas = await ficha.evaluateHandle((f) => [...f.querySelectorAll('button')].find((b) => b.innerText.trim() === 'more_vert') || null);
-    if (!mas.asElement()) throw paraTodo('El clip está hecho en tu proyecto de Flow, pero no encuentro cómo descargarlo.');
-    await mas.asElement().evaluate((e) => e.click()); await espera(700);
-    await pulsa(await esperaA(p, '[role=menuitem]', icono('download'), 'la opción de descargar'));
-    await esperaA(p, '[role=menuitem]', /\b\d{3,4}p\b/, 'los tamaños de descarga');
-    const item = await busca(p, '[role=menuitem]:not([disabled]):not([aria-disabled=true])', new RegExp(`^\\s*${tam}(?![\\s\\S]*(cr[eé]dit|actualizar|upgrade))`, 'i'));
-    try { if (item) return await descarga(item, nombre, tam === '1080p' ? 600000 : 120000); } catch (e) { ultimo = e; }
+// En 1080p si tu plan lo incluye sin gastar créditos; si no, en el tamaño original. Lo normal es que el de 1080p llegue en menos de un
+// minuto, pero a veces Flow no lo entrega nunca: se le pide dos veces y no se espera más.
+async function bajaClip(p, descargas, nombre) {
+  const previas = descargas.vistas();
+  let ultimo, no = '', pedido = false;
+  for (const [tam, ms] of [['1080p', 60000], ['1080p', 60000], ['720p', 120000]]) {
+    if (tam === no) continue;
+    try {
+      const ficha = await p.$(FICHA + '[data-estudio=nuevo]') || await p.$(FICHA);
+      await ficha?.evaluate((e) => e.scrollIntoView({ block: 'center' })); await ficha?.hover(); await espera(700); // el botón sale al pasar el mouse
+      const mas = await ficha?.evaluateHandle((f) => [...f.querySelectorAll('button')].find((b) => b.innerText.trim() === 'more_vert') || null);
+      if (!mas?.asElement()) throw paraTodo('No encuentro el botón: puede que Google haya cambiado la página.');
+      await mas.asElement().evaluate((e) => e.click()); await espera(700);
+      await pulsa(await esperaA(p, '[role=menuitem]', icono('download'), 'la opción de descargar'));
+      await esperaA(p, '[role=menuitem]', /\b\d{3,4}p\b/, 'los tamaños de descarga');
+      const item = await busca(p, '[role=menuitem]:not([disabled]):not([aria-disabled=true])', new RegExp(`^\\s*${tam}(?![\\s\\S]*(cr[eé]dit|actualizar|upgrade))`, 'i'));
+      if (item) {
+        const antes = pedido; pedido = true;
+        const f = await descargas.pide(item, nombre, ms, previas);
+        if (antes) descargas.tarde(f);
+        return f;
+      }
+      no = tam;
+    } catch (e) { ultimo = e; }
     for (let i = 0; i < 3; i++) { await p.keyboard.press('Escape'); await espera(200); }
   }
-  throw ultimo || new Error('El clip está hecho en tu proyecto de Flow, pero no pude descargarlo.');
+  // Se vuelve a entrar al proyecto antes del clip siguiente: así una descarga de este ya no puede llegar tarde y confundirse con la suya.
+  throw Object.assign(new Error(corto('El clip está hecho en tu proyecto de Flow, pero no pude descargarlo. ' + (ultimo?.message || ''))), { todo: ultimo?.todo, entrar: true });
+}
+
+// ---------- la tanda: los clips en orden ----------
+// `ventana` hace el trabajo de verdad (entra, haz, saldo y viva); aquí solo se decide qué pasa cuando algo falla, y así se prueba sin Google.
+async function tanda(E, cosas, ventana, pausa = 5000) {
+  let alto = null, dentro = false, empezo = false; // alto: lo que impide seguir también con los demás
+  const repetidos = new Set();
+  for (let i = 0; i < cosas.length; i++) {
+    const c = cosas[i];
+    if (alto) { cuenta({ fallo: c.indice, ...alto }); continue; }
+    cuenta({ paso: c.titulo, indice: c.indice });
+    try {
+      if (!dentro) { await ventana.entra(); dentro = true; }
+      if (!empezo) { const n = await ventana.saldo(); abreCuentas(E, n); empezo = true; cuenta({ proyecto: E.proyecto, saldo: n, gastado: gastado(E) }); }
+      const r = await ventana.haz(c, cosas.length - i);
+      E.hechos[c.indice] = r.archivo;
+      cuenta({ hecho: c.indice, ...r, gastado: gastado(E) });
+    } catch (e) {
+      if (e.entrar) dentro = false;
+      if (e.pide && !e.pagado) { E.falta += e.pide; cuadra(E, await ventana.saldo()); }
+      if (e.freno) alto = { motivo: 'No lo pedí: Google ya había pedido parar.', freno: true };
+      else if (!ventana.viva()) alto = { motivo: 'La ventana del estudio se cerró.' };
+      else if (e.todo) alto = { motivo: e.entrar ? 'No lo pedí, porque el clip anterior no se pudo descargar.' : e.message };
+      // Un tropiezo se intenta una vez más, al final: mientras, Flow devuelve los créditos. Un rechazo por el contenido no se repite, porque
+      // antes hay que cambiar el clip; y uno que ya está pagado, nunca.
+      const rechazo = !alto && porContenido(e.message);
+      if (!alto && !rechazo && !e.pagado && !repetidos.has(c.indice)) {
+        repetidos.add(c.indice); cosas.push(c);
+        cuenta({ paso: `${c.titulo}: lo intento otra vez al final`, indice: c.indice, gastado: gastado(E) });
+        if (i === cosas.length - 2) await espera(pausa);
+        continue;
+      }
+      cuenta({ fallo: c.indice, motivo: e.entrar || e.freno || !alto ? e.message : alto.motivo, rechazo, freno: !!e.freno, gastado: gastado(E) });
+    }
+  }
+  if (!empezo || !ventana.viva()) return;
+  const n = await ventana.saldo(); cuadra(E, n);
+  cuenta({ saldo: n, gastado: gastado(E), debe: E.falta && n !== null ? { creditos: E.falta, saldo: n } : null });
 }
 
 // ---------- el encargo completo: primero las voces, que no necesitan la ventana, y después los clips en orden ----------
+// La voz se transcribe mientras se hacen los clips: quien arma el video ya encuentra el segundo de cada palabra y lo que no coincide con el
+// guion. Si no se puede (falta Python o el modelo), no pasa nada: lo hará quien arme el video.
+async function transcribe(E, c, voz) {
+  const guion = path.join(E.carpeta, c.nombre + '.txt'), salida = path.join(E.carpeta, c.nombre + '.palabras.json');
+  fs.rmSync(salida, { force: true }); // la de una voz anterior ya no vale
+  fs.writeFileSync(guion, c.texto);
+  await new Promise((si) => {
+    const h = spawn('python', [path.join(RAIZ, 'herramientas', 'transcribir.py'), voz, '-o', salida, '--guion', guion, '--sin-descargar'], { cwd: RAIZ, stdio: 'ignore', windowsHide: true });
+    const t = setTimeout(() => h.kill(), 300000);
+    h.on('error', si); h.on('close', () => { clearTimeout(t); si(); });
+  });
+}
 async function hacer() {
   const E = { hechos: {}, ...JSON.parse(fs.readFileSync(process.argv[3], 'utf8')) }, { habla } = require('./voz')(RAIZ);
-  E.queda = E.tope || 0;
+  Object.assign(E, { queda: E.tope || 0, falta: 0, antes: null });
+  const transcritas = [];
   for (const c of E.cosas.filter((x) => x.tipo === 'voz')) {
     cuenta({ paso: `${c.titulo}: la genero`, indice: c.indice });
     try {
@@ -312,50 +430,32 @@ async function hacer() {
       fs.writeFileSync(f, await habla(c));
       E.hechos[c.indice] = f;
       cuenta({ hecho: c.indice, archivo: f, creditos: 0 });
+      transcritas.push(transcribe(E, c, f).catch(() => {}));
     } catch (e) { cuenta({ fallo: c.indice, motivo: e.message, creditos: 0 }); }
   }
   const clips = E.cosas.filter((c) => c.tipo === 'clip');
-  if (!clips.length) return cuenta({ listo: true });
+  const termina = async () => { if (transcritas.length) { cuenta({ paso: 'Anoto en qué segundo cae cada palabra' }); await Promise.all(transcritas); } cuenta({ listo: true }); };
+  if (!clips.length) return termina();
   const b = await abrir();
   try {
-    const p = (await b.pages())[0], descarga = await descargasEn(b, E.carpeta);
+    const p = (await b.pages())[0], descargas = await descargasEn(b, E.carpeta);
     p.setDefaultTimeout(30000);
     await (await p.createCDPSession()).send('Emulation.setFocusEmulationEnabled', { enabled: true }); // sigue aunque uses otra ventana
     // Un clip que toma su imagen de otro va siempre después de ese.
     const cosas = [], puestos = new Set();
     const pon = (c) => { if (!c || puestos.has(c)) return; puestos.add(c); for (const x of c.imagenes || []) pon(clips.find((k) => k.indice === x.indice)); cosas.push(c); };
     clips.forEach(pon);
-    let alto = '', dentro = false, antes = null;
-    const repetidas = new Set();
-    for (let i = 0; i < cosas.length; i++) {
-      const c = cosas[i];
-      if (alto) { cuenta({ fallo: c.indice, motivo: alto }); continue; }
-      cuenta({ paso: c.titulo, indice: c.indice });
-      try {
-        if (!dentro) {
-          E.proyecto = await entraProyecto(p, E.proyecto).catch((e) => { if (!E.proyecto || /sesión/.test(e.message)) throw e; return entraProyecto(p, ''); });
-          dentro = true; antes = await saldo(p);
-          cuenta({ proyecto: E.proyecto, saldo: antes });
-        }
-        const r = await haceClip(p, descarga, E, c, cosas.length - i);
-        E.hechos[c.indice] = r.archivo;
-        cuenta({ hecho: c.indice, ...r });
-      } catch (e) {
-        if (e.todo || !b.connected) alto = b.connected ? e.message : 'La ventana del estudio se cerró.';
-        // Un clip que Flow no pudo hacer no debería cobrarse: solo se devuelve al tope si el saldo lo confirma.
-        const ahora = e.pide && antes !== null ? await saldo(p) : null, gastado = (E.tope || 0) - E.queda;
-        if (ahora !== null && antes - ahora <= gastado - e.pide) { E.queda += e.pide; e.pide = 0; }
-        // Un tropiezo que no costó nada se intenta una vez más. Si fue un rechazo por el contenido, no: eso lo decide el usuario.
-        if (!alto && !e.pide && !repetidas.has(c.indice) && !/pol[ií]tic|polic|normas|violat|infring|prominent|safety|segurid|menor|minor|cuota/i.test(e.message)) { repetidas.add(c.indice); cuenta({ paso: `${c.titulo}: lo intento otra vez`, indice: c.indice }); i--; continue; }
-        cuenta({ fallo: c.indice, motivo: alto || e.message, creditos: e.pide || 0 });
-      }
-    }
-    if (dentro && b.connected) cuenta({ saldo: await saldo(p) });
-    cuenta({ listo: true });
+    await tanda(E, cosas, {
+      entra: async () => { E.proyecto = await entraProyecto(p, E.proyecto).catch((e) => { if (!E.proyecto || e.red || /sesión/.test(e.message)) throw e; return entraProyecto(p, ''); }); },
+      haz: (c, faltan) => haceClip(p, descargas, E, c, faltan),
+      saldo: () => saldo(p), viva: () => b.connected,
+    });
+    await b.close().catch(() => {});
+    await termina();
   } finally { await b.close().catch(() => {}); }
 }
 
-module.exports = { PERFIL, SENA, abrir, ajusta, bajaClip, busca, conSesion, costo, descargasEn, entraProyecto, esperaA, ponImagen, saldo };
+module.exports = { PERFIL, SENA, abreCuentas, abrir, ajusta, bajaClip, busca, conSesion, costo, cuadra, descargasEn, entraProyecto, esperaA, frena, gastado, ir, loQueDice, mismoClip, ponImagen, porContenido, saldo, tanda, transcribe };
 if (require.main === module) {
   const orden = { entrar, sesion, hacer }[process.argv[2]];
   if (!orden) { console.error('Usa: node panel/navegador.js entrar | sesion | hacer <encargo.json>'); process.exit(1); }

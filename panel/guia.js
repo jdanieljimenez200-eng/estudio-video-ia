@@ -139,7 +139,8 @@ const GUIA = [
 <ul>
 <li><b>Google pide comprobar que eres una persona, o aceptar algo.</b> El panel te avisa y espera. Resuélvelo en la ventana del estudio: eso nunca lo hace por ti.</li>
 <li><b>La sesión caducó.</b> Pulsa “Conectar con Google” otra vez.</li>
-<li><b>Flow no quiso hacer un clip.</b> Verás el motivo. Escribe en “Tu respuesta” qué prefieres: otra escena o resolverlo con gráficos.</li>
+<li><b>Flow rechazó un clip dos veces.</b> Es un filtro de Google, y a veces se activa con un personaje animado que recuerda a otro conocido. La primera vez el estudio lo resuelve solo: la IA corrige el texto con la misma escena y las mismas frases, y lo pide otra vez sin pasar de tu máximo. Si tampoco pasa, o si habría que cambiar algo que aprobaste, te propone otra forma y espera tu respuesta.</li>
+<li><b>Google pidió parar.</b> Pasa si detecta actividad inusual o si llegaste a un límite. El estudio se detiene ahí y no insiste, para no poner en riesgo tu cuenta. Haz los clips que falten en Flow, en tu navegador de siempre: copia cada texto, sube cada archivo a su recuadro y pulsa “Ya subí el material”. O pulsa “Terminar sin esos clips” y la IA te propone cómo.</li>
 <li><b>Un clip no te gustó.</b> Pulsa “Repetir” y después “Generar y seguir”. Repetirlo vuelve a gastar créditos.</li>
 </ul>
 <h3>Si prefieres hacerlo tú</h3>
@@ -197,12 +198,14 @@ const GUIA = [
 <p>Al elegir una marca arriba a la derecha, el panel toma los colores de su ficha. Con “Todas las marcas” vuelve a su aspecto normal.</p>
 <p>Las marcas nunca se mezclan: cada video usa solo los colores, fuentes, logo y música de la suya. Los datos que falten no se inventan; el agente te los pregunta.</p>` },
 
-{ id: 'enlaces', titulo: 'Usar un enlace como referencia', html: `
-<p>¿Viste un video que te gustó? Pega su enlace en “Enlaces de referencia” al crear la petición, o escríbelo dentro de la idea. También puedes pegarlo después, en tu respuesta.</p>
+{ id: 'enlaces', titulo: 'Usar un video como referencia', html: `
+<p>¿Viste un video que te gustó? Pega su enlace en “Referencia visual y gancho” al crear la petición, o escríbelo dentro de la idea. También puedes pegarlo después, en tu respuesta. De ahí se toman dos cosas:</p>
+<ul><li><b>Cómo se ve:</b> si es dibujo, 3D o video real, el encuadre, la luz, los colores, las letras y el ritmo.</li><li><b>El gancho:</b> qué enseña y qué dice en los primeros segundos para que nadie se vaya.</li></ul>
+<p>El tema no sale del enlace: lo pones tú en la idea. Si no lo dices, la IA te propone uno propio.</p>
 <ol class="pasos">
 <li>El estudio lo abre solo y te enseña qué pudo ver. Tarda entre 10 y 40 segundos.</li>
-<li>Escribe qué te gustó: “quiero ese ritmo”, “un arranque así”, “subtítulos de ese estilo”.</li>
-<li>En el guion, la IA te dice qué toma de cada enlace y cómo lo adapta a tu marca.</li>
+<li>En el guion aparece “De tu referencia”: qué toma de la imagen y del gancho, en qué segundo se ve y cómo queda en tu marca.</li>
+<li>Si te gustó otra cosa, dilo: “solo quiero ese arranque”, “los subtítulos así”.</li>
 </ol>
 <div class="tab"><table><tr><th>Enlace</th><th>Qué ve la IA</th></tr>
 <tr><td>TikTok, Instagram, Facebook</td><td>Cuadros de todo el video, su descripción y, en TikTok, lo que dice si tiene subtítulos</td></tr>

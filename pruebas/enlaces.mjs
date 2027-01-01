@@ -41,9 +41,9 @@ let mal = 0;
 try {
   await Promise.all([paso('de un video saca cuadros de cada momento, sin aceptar cookies', async () => {
     const r = await leer(B + '/reel/uno', 'reel'); assert.equal(r.leido, 'video', r.motivo); assert.deepEqual([r.titulo, r.descripcion, r.duracion, r.medidas], ['Un reel de prueba', 'Descripción de prueba', 9, '360x640']);
-    assert.deepEqual(r.imagenes.map((x) => x.archivo), ['inicio.jpg', 'video-1.jpg']); assert.ok(fs.existsSync(path.join(r.dir, 'portada.jpg'))); assert.ok(!fs.existsSync(path.join(r.dir, '.perfil')));
-    const c = execFileSync('ffmpeg', ['-v', 'error', '-i', path.join(r.dir, 'video-1.jpg'), '-vf', 'scale=6:2:flags=area', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']);
-    assert.equal(Array.from({ length: 12 }, (_, i) => 'RVA'[[0, 1, 2].sort((a, b) => c[i * 3 + b] - c[i * 3 + a])[0]]).join(''), 'RRRRVVVVAAAA');
+    assert.deepEqual(r.imagenes.map((x) => x.archivo), ['inicio.jpg', 'estilo.jpg', 'video-1.jpg']); assert.ok(fs.existsSync(path.join(r.dir, 'portada.jpg'))); assert.ok(!fs.existsSync(path.join(r.dir, '.perfil')));
+    const colores = (f, cols, filas) => { const c = execFileSync('ffmpeg', ['-v', 'error', '-i', path.join(r.dir, f), '-vf', `scale=${cols}:${filas}:flags=area`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']); return Array.from({ length: cols * filas }, (_, i) => 'RVA'[[0, 1, 2].sort((a, b) => c[i * 3 + b] - c[i * 3 + a])[0]]).join(''); };
+    assert.equal(colores('video-1.jpg', 6, 2), 'RRRRVVVVAAAA'); assert.equal(colores('estilo.jpg', 3, 1), 'RVA'); assert.match(colores('inicio.jpg', 6, 2), /^R{8}[RV]VVV$/); // el de 3.0 s cae justo en el cambio de color
     assert.ok(pedidas.includes('/rechazo') && !pedidas.includes('/acepto'));
   }), paso('de una página saca el texto y capturas', async () => {
     const r = await leer(B + '/tienda', 'tienda'); assert.equal(r.leido, 'pagina', r.motivo); assert.equal(r.titulo, 'Velas Lumbre'); assert.match(r.texto, /^Velas de soya/); assert.ok(r.imagenes.length > 1);
