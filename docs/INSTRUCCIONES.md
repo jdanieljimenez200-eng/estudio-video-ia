@@ -100,12 +100,15 @@ El estudio los genera solo: tú conectas tu cuenta una vez, pones un máximo de 
 
 - **Clips de Google Flow.** Al pulsar **Conectar con Google** se abre una ventana aparte, solo para el estudio. Inicia sesión y ciérrala.
   Necesitas Chrome, Brave, Edge u otro navegador parecido. Si Google pide comprobar que eres una persona, el estudio espera a que lo hagas tú.
+- **Los pide de uno en uno,** con una pausa de 2 a 5 minutos entre ellos, para no ir más rápido de lo que Google permite. Seis clips llevan unos
+  20 minutos; mientras, puedes seguir usando la computadora.
 - **Voz de Google.** Usa una clave gratuita que creas en [Google AI Studio](https://aistudio.google.com/apikey) y pegas en el panel.
   Mientras no actives la facturación, Google no puede cobrarte por ella. Tiene un límite diario.
 - **Si Flow rechaza un clip,** la IA corrige el texto con la misma escena y lo pide otra vez, sin pasar de tu máximo. Si tampoco pasa, te propone
   otra forma y espera tu respuesta.
-- **Si Google pide parar** (actividad inusual o un límite), el estudio se detiene y no insiste. Haz tú los clips que falten en Flow y súbelos a su
-  recuadro, o pide que la IA termine el video sin ellos.
+- **Si Google pide parar** (actividad inusual o un límite), el estudio se detiene y no insiste sin que tú lo digas. Puedes pulsar
+  **Probar otra vez**: espera a que pase media hora del aviso, pide un solo clip y, si sale bien, sigue con los demás. También puedes hacer tú los
+  que falten en Flow y subirlos a su recuadro, o pedir que la IA termine el video sin ellos.
 
 El estudio trabaja como un programa y no lo disimula. Google puede cambiar sus páginas o limitar las cuentas que se manejan así.
 

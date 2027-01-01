@@ -700,7 +700,11 @@ function cerrarClip(tarea, salida) {
 function hacerMaterial(id) {
   const cambia = (f) => { const p = JSON.parse(leer(archivoPeticion(id))); f(p, p.google ||= {}); p.actualizada = ahora(); guardar(id, p); return p; };
   const p0 = JSON.parse(leer(archivoPeticion(id))), e = google.encargo(id, p0), habia = p0.google?.queda || 0;
-  if (!e.cosas.length) { cambia((p) => { if (p.estado === 'en-proceso' && google.pendientes(p).length) p.estado = 'falta-material'; }); return siguiente(); }
+  if (!e.cosas.length) {
+    const q = cambia((p) => { if (p.estado === 'en-proceso' && google.pendientes(p).length) p.estado = 'falta-material'; });
+    if (q.estado === 'en-proceso' && q.google.sigue) cola.unshift({ id, ...q.google.sigue }); // mientras esperaba, el usuario subió lo que faltaba
+    return siguiente();
+  }
   const hijo = google.hacer(e), hechos = [], fallos = [];
   const tarea = actual = { id, motor: 'google', fase: 'material', clip: e.cosas[0].indice, hijo, desde: Date.now(), actividad: e.cosas[0].tipo === 'voz' ? 'Preparando la voz…' : 'Abriendo la ventana de Google…', detenida: false };
   let error = '', saldo = null, llevaba = p0.google?.gastado || 0, gasto = 0, cerrada = false;
@@ -708,6 +712,7 @@ function hacerMaterial(id) {
     try {
       if (o.paso) { tarea.actividad = o.paso; tarea.atencion = !!o.atencion; }
       if (o.indice !== undefined) tarea.clip = o.indice;
+      if (o.espera) tarea.espera = o.espera;
       if (typeof o.saldo === 'number') saldo = o.saldo;
       if (['proyecto', 'gastado', 'debe', 'hecho', 'fallo'].some((k) => o[k] !== undefined)) cambia((p, g) => {
         if (o.proyecto) {
@@ -739,6 +744,9 @@ function hacerMaterial(id) {
         // Una corrección que conserva la escena no necesita permiso: ya lo dio al autorizar los clips. Sin nadie que siga el video, se le pregunta.
         const arregla = no.length > 0 && !tarea.detenida && !!g.sigue;
         if (arregla) g.arreglar = true;
+        // Google avisó hace poco: se vuelve a probar más tarde y, mientras, la cola sigue con otros videos.
+        const luego = !tarea.detenida && tarea.espera > Date.now();
+        if (luego) q.reanuda = { a: tarea.espera, turno: { material: true } };
         q.notas = [...(q.notas || []), { de: 'google', fecha: ahora(), texto: [
           tarea.detenida && 'Lo detuviste desde el panel. Lo que ya estaba hecho quedó guardado.',
           hechos.length && `Listo: ${hechos.map((x) => nombre(x.hecho)).join(', ')}.` + (gasto > 0 ? ` Créditos de Flow gastados: ${gasto}.${saldo === null ? '' : ` Te quedan ${saldo}.`}` : ''),
@@ -749,14 +757,15 @@ function hacerMaterial(id) {
           ...motivos.map((m) => `No se pudo hacer ${son(fallos.filter((x) => x.motivo === m))}. ${m}`),
           g.debe && `Flow todavía no devuelve ${g.debe.creditos} créditos de lo que no pudo hacer. Suele tardar unos minutos; hasta entonces los cuento como gastados.`,
           !tarea.detenida && error && !motivos.includes(error) && 'No pude terminar. ' + error,
-          !hechos.length && !fallos.length && !error && !tarea.detenida && 'La ventana de Google se cerró antes de empezar.',
+          luego && `Google pidió parar hace poco. Vuelvo a probar ${aLas(tarea.espera)} con un solo clip y, si sale bien, sigo con los demás sin prisa. No tienes que hacer nada; deja el panel abierto.`,
+          !hechos.length && !fallos.length && !error && !tarea.detenida && !luego && 'La ventana de Google se cerró antes de empezar.',
           !tarea.detenida && !google.estado().voz && google.pendientes(q).some((x) => x.tipo === 'voz') && 'Falta la voz. Pulsa “Conectar la voz”: es gratis, se hace una sola vez y desde entonces la genero yo.',
         ].filter(Boolean).join('\n\n').slice(0, 5000) }];
-        q.estado = falta && !arregla ? 'falta-material' : 'en-proceso';
+        q.estado = falta && !arregla && !luego ? 'falta-material' : 'en-proceso';
       });
     } catch (x) { console.error('No se pudo cerrar el material de ' + id + ':', x.message); }
     actual = null;
-    if (p?.estado === 'en-proceso' && p.google.sigue && !tarea.detenida) cola.unshift({ id, ...p.google.sigue });
+    if (p?.estado === 'en-proceso' && p.google.sigue && !p.reanuda && !tarea.detenida) cola.unshift({ id, ...p.google.sigue });
     siguiente();
   };
   hijo.on('error', (x) => { error = x.message; terminar(); });
@@ -1126,7 +1135,7 @@ const acciones = {
   detener(d) {
     if (actual?.id === d.id) { actual.detenida = true; actual.actividad = 'Deteniendo…'; matar(); }
     else if (enCola(d.id)) cola = cola.filter((x) => x.id !== d.id);
-    else { const p = JSON.parse(leer(archivoPeticion(d.id))); delete p.reanuda; guardar(d.id, p); } // ya no espera a que se renueve el plan
+    else { const p = JSON.parse(leer(archivoPeticion(d.id))); if (p.reanuda?.turno.material) p.estado = 'falta-material'; delete p.reanuda; guardar(d.id, p); } // ya no espera al plan ni a Google
     return {};
   },
   crear(d) {
@@ -1162,6 +1171,7 @@ const acciones = {
     if (!x) throw fallo(404, 'Ese clip ya no está en la petición.');
     if (d.ruta && !(rutaSegura(d.ruta) && d.ruta.startsWith('material-externo/' + p.marca + '/'))) throw fallo(400, 'Archivo no válido.');
     x.archivo = d.ruta || '';
+    if (p.reanuda?.turno.material && p.externos.every((y) => y.archivo)) p.reanuda.a = Date.now(); // ya no hay nada que esperar de Google
     p.actualizada = ahora();
     guardar(d.id, p);
     return {};

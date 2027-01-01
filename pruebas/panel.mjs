@@ -281,6 +281,20 @@ try {
     const sin = await pedir('CLIPS FRENO'); await post('empezar', { id: sin, motor: 'claude' }); await libre(); await post('material', { id: sin, tope: 40, sigue }); await libre();
     await post('cambiar', { id: sin, estado: 'en-proceso', nota: 'Google pidió parar. Propón cómo terminar el video sin los clips que faltan. Falta generar: 3, 4.' }); await post('empezar', { id: sin, motor: 'claude' }); assert.equal(de(await libre(), sin).fase, 'guion');
   });
+  await paso('si el usuario pide probar otra vez, espera a que toque sin ocupar la cola, y el video sigue solo', async () => {
+    const id = await pedir('CLIPS FRENO PACIENCIA'); await post('empezar', { id, motor: 'claude' }); await libre(); await post('material', { id, tope: 40, sigue }); assert.equal(de(await libre(), id).estado, 'falta-material');
+    const g = (await estado()).agente.google; assert.ok(g.libre > Date.now()); assert.equal(g.tardan.length, 20); assert.ok(g.tardan[0] >= 30 && g.tardan[1] > g.tardan[0]); // lo que tardará, con sus pausas
+    await post('material', { id, tope: 40, sigue }); let s = await libre(), x = de(s, id); assert.equal(s.agente.actual, null); assert.equal(x.estado, 'en-proceso'); assert.deepEqual(x.reanuda.turno, { material: true });
+    assert.match(x.notas.at(-1).texto, /^Google pidió parar hace poco\. Vuelvo a probar a las .* con un solo clip/);
+    await post('detener', { id }); x = de(await estado(), id); assert.equal(x.estado, 'falta-material'); assert.equal(x.reanuda, undefined); // “No seguir”
+    await post('material', { id, tope: 40, sigue }); for (let i = 0; i < 60 && de(await estado(), id).fase !== 'diseno'; i++) await W(250); x = de(await libre(), id);
+    assert.equal(x.propuesta, 'prueba'); assert.equal(x.reanuda, undefined); assert.ok(x.externos.every((y) => y.archivo)); assert.equal(x.google.gastado, 30);
+    // Si mientras espera sube él lo que falta, el video sigue sin pedir nada más a Google.
+    const o = await pedir('CLIPS'), f = path.join(T, 'peticiones', o + '.json'); await post('empezar', { id: o, motor: 'claude' }); await libre(); const n = encargos().length, h = JSON.parse(fs.readFileSync(f, 'utf8'));
+    Object.assign(h, { estado: 'en-proceso', google: { queda: 20, gastado: 0, sigue }, reanuda: { a: Date.now() + 9e6, turno: { material: true } } }); h.notas.push({ de: 'usuario', fecha: '2026-01-01T10:00', texto: 'Aprobado.' }); fs.writeFileSync(f, JSON.stringify(h));
+    for (const i of [0, 1, 2]) { const ruta = `material-externo/demo/espera-${i}.${i ? 'mp4' : 'wav'}`; fs.writeFileSync(path.join(T, ruta), 'x'); assert.equal((await post('externo', { id: o, indice: i, ruta })).codigo, 200); }
+    for (let i = 0; i < 60 && de(await estado(), o).fase !== 'diseno'; i++) await W(250); x = de(await libre(), o); assert.equal(x.propuesta, 'prueba'); assert.equal(encargos().length, n);
+  });
   await paso('lo que Flow tarda en devolver cuenta como gastado, y se reconoce la siguiente vez', async () => {
     const id = await pedir('CLIPS RECHAZO TARDA'); await post('empezar', { id, motor: 'claude' }); await libre(); await post('material', { id, tope: 20 });
     let x = de(await libre(), id); assert.equal(x.google.gastado, 20); assert.equal(x.google.queda, 0); assert.deepEqual(x.google.debe, { creditos: 10, saldo: 80 }); assert.match(x.notas.at(-1).texto, /todavía no devuelve 10 créditos/);

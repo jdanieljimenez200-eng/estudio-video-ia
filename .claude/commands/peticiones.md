@@ -95,7 +95,7 @@ guion, genera todo y el video sigue solo. En la nota di cuántos clips son y par
   `indicaciones`. Para una pausa o un gesto en un punto exacto: `<short pause>`, `<breath>`, `<sigh>`, `<laugh>`. Usa la voz
   anotada en `marca.md`; si no hay, elige: Puck (animada), Charon (informativa), Kore (firme), Leda (juvenil), Aoede (ligera), Algieba (suave),
   Gacrux (madura), Achird (amable), Sulafat (cálida).
-- **Clips, los justos** (máximo 6): cuestan créditos. Antes revisa `recursos/`, `entrada/[marca]/` y `material-externo/[marca]/`, y mira si se
+- **Clips, los justos** (máximo 6): cuestan créditos y el panel los pide de uno en uno, con pausas; seis llevan unos 20 minutos. Antes revisa `recursos/`, `entrada/[marca]/` y `material-externo/[marca]/`, y mira si se
   resuelve con gráficos.
 - **`prompt`** de un clip, en inglés: estilo, lugar, personajes, acción, cámara y luz. Repite con las mismas palabras el estilo y la
   descripción de cada personaje en todos los clips. Como mucho dos tomas por clip de 8 s. Los textos, el logo y la voz van en el video, no en el clip:
@@ -122,8 +122,8 @@ guion, genera todo y el video sigue solo. En la nota di cuántos clips son y par
 
   Si propones otra escena, deja `por-aprobar` con `propuesta: "guion"` y di qué cambia, cuántos clips faltan y las demás salidas: la otra calidad
   del panel, que usa otro modelo, o gráficos. Conserva en `externos` los clips que el usuario pidió mientras no decida quitarlos.
-- **Si Google pidió parar** (actividad inusual o un límite), nadie insiste: ni el panel ni tú. Los clips que falten los sube el usuario o, si pide
-  terminar sin ellos, propón cómo contar esas escenas con lo que ya hay y con gráficos.
+- **Si Google pidió parar** (actividad inusual o un límite), nadie insiste por su cuenta: ni el panel ni tú. Solo el usuario decide si el panel
+  vuelve a probar más tarde o si sube él los que faltan. Si pide terminar sin ellos, propón cómo contar esas escenas con lo que ya hay y con gráficos.
 - **Otras herramientas** (`Gemini`, `ElevenLabs`, `CapCut`, `Canva`…) las usa el usuario a mano: pídelas igual en `externos`, solo si no hay otra forma, y
   explica en la nota para qué es cada pieza. Nunca las abras tú ni gastes sus créditos.
 - Una nota "Material subido." o "Listo: …" del panel te da paso. Si alguna pieza falta o no sirve, sigue lo que diga el usuario o propón otra solución.

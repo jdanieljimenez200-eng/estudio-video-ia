@@ -134,13 +134,18 @@ const GUIA = [
 <li>Cuando el guion esté listo, baja a “Voz y clips”, elige la calidad y el máximo de créditos.</li>
 <li>Pulsa “Aprobar y generar todo”. Puedes seguir usando la computadora.</li>
 </ol>
-<p>El estudio escribe cada texto en Flow, genera, descarga y guarda cada clip en la petición. Tarda unos dos minutos por clip. Después la IA arma el video y te avisa cuando la prueba esté lista.</p>
+<p>El estudio pide los clips a Flow <b>de uno en uno</b>, los descarga y los guarda en la petición. Cada uno tarda unos dos minutos, y antes del siguiente hace una pausa de 2 a 5 para no ir más rápido de lo que Google permite: seis clips llevan unos 20 minutos. Después la IA arma el video y te avisa cuando la prueba esté lista.</p>
 <h3>Cuándo te necesita</h3>
 <ul>
 <li><b>Google pide comprobar que eres una persona, o aceptar algo.</b> El panel te avisa y espera. Resuélvelo en la ventana del estudio: eso nunca lo hace por ti.</li>
 <li><b>La sesión caducó.</b> Pulsa “Conectar con Google” otra vez.</li>
 <li><b>Flow rechazó un clip dos veces.</b> Es un filtro de Google, y a veces se activa con un personaje animado que recuerda a otro conocido. La primera vez el estudio lo resuelve solo: la IA corrige el texto con la misma escena y las mismas frases, y lo pide otra vez sin pasar de tu máximo. Si tampoco pasa, o si habría que cambiar algo que aprobaste, te propone otra forma y espera tu respuesta.</li>
-<li><b>Google pidió parar.</b> Pasa si detecta actividad inusual o si llegaste a un límite. El estudio se detiene ahí y no insiste, para no poner en riesgo tu cuenta. Haz los clips que falten en Flow, en tu navegador de siempre: copia cada texto, sube cada archivo a su recuadro y pulsa “Ya subí el material”. O pulsa “Terminar sin esos clips” y la IA te propone cómo.</li>
+<li><b>Google pidió parar.</b> Pasa si detecta actividad inusual o si llegaste a un límite. Google no publica cuántos clips deja hacer, y el aviso también le sale a gente que los hace a mano. El estudio se detiene ahí y no insiste sin que tú lo digas. Puedes:
+<ul>
+<li>Pulsar “Probar otra vez”. Espera a que pase media hora del aviso y pide un solo clip; si sale bien, sigue con los demás. Si usas una VPN, apágala antes: lo recomienda Google.</li>
+<li>Hacer los que falten en Flow, en tu navegador de siempre: copia cada texto, sube cada archivo a su recuadro y pulsa “Ya subí el material”.</li>
+<li>Pulsar “Terminar sin esos clips” para que la IA te proponga cómo.</li>
+</ul></li>
 <li><b>Un clip no te gustó.</b> Pulsa “Repetir” y después “Generar y seguir”. Repetirlo vuelve a gastar créditos.</li>
 </ul>
 <h3>Si prefieres hacerlo tú</h3>

@@ -57,7 +57,7 @@ if (busca) {
   // Voz y clips: los pide con el guion (CLIPS), solo la voz al construir (SOLOVOZ) o vuelve a pedir uno que salió mal (REPITE).
   const voz = { herramienta: 'Google AI Studio', titulo: 'Voz del video', prompt: 'Hola a todos', indicaciones: 'Voz Puck, cercana', archivo: '' };
   const malo = /RECHAZO|FRENO/.exec(p.idea)?.[0];
-  if (/CLIPS/.test(p.idea) && p.fase === 'guion') p.externos = [voz, ...['Uno', 'Dos', ...(malo === 'FRENO' ? ['Tres'] : [])].map((titulo, i) => ({ herramienta: 'Google Flow', titulo, prompt: 'a dog says "Hola"' + (malo && i === 1 ? ' ' + malo + (/TARDA/.test(p.idea) ? ' TARDA' : '') : ''), formato: '9:16', duracion: '8 s', archivo: '', imagenes: i ? [{ de: 2, segundo: 5 }, { ruta: 'entrada/otra/x.png' }] : [] }))];
+  if (/CLIPS/.test(p.idea) && p.fase === 'guion') p.externos = [voz, ...['Uno', 'Dos', ...(malo === 'FRENO' ? ['Tres'] : [])].map((titulo, i) => ({ herramienta: 'Google Flow', titulo, prompt: 'a dog says "Hola"' + (malo && i === 1 ? ' ' + malo + (/TARDA|PACIENCIA/.test(p.idea) ? ' ' + /TARDA|PACIENCIA/.exec(p.idea)[0] : '') : ''), formato: '9:16', duracion: '8 s', archivo: '', imagenes: i ? [{ de: 2, segundo: 5 }, { ruta: 'entrada/otra/x.png' }] : [] }))];
   if (/SOLOVOZ/.test(p.idea) && p.fase === 'diseno' && !p.externos.length) { p.externos = [voz]; p.estado = 'falta-material'; }
   if (/REPITE/.test(p.idea) && p.fase === 'diseno' && !p.notas.some((n) => /repetir/.test(n.texto))) { p.externos[1].archivo = ''; p.estado = 'falta-material'; p.notas.push({ de: ia, fecha: '2026-01-01T10:00', texto: 'Hay que repetir uno' }); }
   if (/TERCO/.test(p.idea) && p.fase === 'guion' && p.google) p.estado = 'falta-material'; // deja el clip rechazado como estaba
@@ -78,12 +78,15 @@ async function ventanaDeGoogle() {
   const anota = (x) => { const g = '.navegador/estudio.json'; fs.writeFileSync(g, JSON.stringify({ ...JSON.parse(fs.readFileSync(g, 'utf8')), ...x })); };
   const E = JSON.parse(fs.readFileSync(a[2], 'utf8')); let queda = E.tope + (E.debe?.creditos || 0), debe = null, alto = null;
   fs.appendFileSync('encargos.jsonl', JSON.stringify(E) + '\n');
+  // PACIENCIA: Google avisa una vez; el programa deja pasar un rato antes de volver a probar y entonces ya sale bien.
+  const con = E.cosas.some((c) => /PACIENCIA/.test(c.texto)), { paciencia = 0 } = con ? JSON.parse(fs.readFileSync('.navegador/estudio.json', 'utf8')) : {};
+  if (con && paciencia > Date.now()) { di({ espera: paciencia }); return di({ listo: true }); }
   di({ proyecto: 'https://flow.google.com/project/demo', saldo: 100, gastado: E.tope - queda });
   for (const c of E.cosas) {
     di({ paso: c.titulo + ': 35 %', indice: c.indice }); await pausa(/LENTO/.test(c.texto) ? 60000 : 150);
     const cuesta = c.tipo === 'clip' ? 10 : 0, f = path.join(E.carpeta, c.nombre + (cuesta ? '.mp4' : '.wav'));
     if (alto) { di({ fallo: c.indice, ...alto }); continue; }
-    if (/FRENO/.test(c.texto)) { di({ fallo: c.indice, motivo: 'Flow no pudo hacerlo: Detectamos actividad inusual.', freno: true, gastado: E.tope - queda }); anota({ freno: Date.now() }); alto = { motivo: 'No lo pedí: Google ya había pedido parar.', freno: true }; continue; }
+    if (/FRENO/.test(c.texto) && !(con && paciencia)) { if (con) anota({ paciencia: Date.now() + 4000 }); di({ fallo: c.indice, motivo: 'Flow no pudo hacerlo: Detectamos actividad inusual.', freno: true, gastado: E.tope - queda }); anota({ freno: Date.now() }); alto = { motivo: 'No lo pedí: Google ya había pedido parar.', freno: true }; continue; }
     if (/RECHAZO/.test(c.texto)) { if (/TARDA/.test(c.texto)) { queda -= 10; debe = { creditos: 10, saldo: 80 }; } di({ fallo: c.indice, motivo: 'Flow no pudo hacerlo: va contra sus políticas', rechazo: true, gastado: E.tope - queda }); continue; }
     if (cuesta > queda) { di({ fallo: c.indice, motivo: `Cada clip cuesta 10 créditos y de los que autorizaste quedan ${queda}.`, gastado: E.tope - queda }); continue; }
     queda -= cuesta; fs.writeFileSync(f, 'archivo de ' + c.titulo); if (cuesta) anota({ freno: 0 }); di({ hecho: c.indice, archivo: f, modelo: 'Lite', gastado: E.tope - queda });

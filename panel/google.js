@@ -5,6 +5,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 const sistema = require('./sistema');
+const ritmo = require('./ritmo');
 
 module.exports = ({ raiz, externo, falso, fallo, texto, aSlug, rutaSegura, clase, rel }) => {
   const voz = require('./voz')(raiz);
@@ -61,7 +62,7 @@ module.exports = ({ raiz, externo, falso, fallo, texto, aSlug, rutaSegura, clase
   function estado() {
     let d = {}; try { d = JSON.parse(fs.readFileSync(SENA, 'utf8')); } catch { /* todavía no se ha conectado */ }
     const freno = Date.now() - (d.freno || 0) < 864e5; // Google pidió parar hace menos de un día: vale para toda la cuenta
-    return { conectado: !!d.sesion, voz: voz.conectada(), saldo: d.saldo ?? null, precios: d.precios || [], freno, entrando: ventana ? paso : '', aviso, navegador: falso ? 'Chrome' : sistema.navegadorEstudio()?.nombre || '' };
+    return { conectado: !!d.sesion, voz: voz.conectada(), saldo: d.saldo ?? null, precios: d.precios || [], freno, libre: ritmo.turno(d).a, tardan: Array.from({ length: 20 }, (_, i) => ritmo.minutos(d, i + 1)), entrando: ventana ? paso : '', aviso, navegador: falso ? 'Chrome' : sistema.navegadorEstudio()?.nombre || '' };
   }
 
   // Guarda la clave de la voz si sirve, y hace una frase corta: mejor oírla ahora que descubrir un problema a mitad de un video.

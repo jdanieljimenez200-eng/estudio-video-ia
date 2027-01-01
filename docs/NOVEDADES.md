@@ -27,7 +27,9 @@ Ya viene en **Descargar gratis**, aunque todavía no tiene número de versión.
   En el guion lees qué tomó, en qué segundo se ve y qué cambió. Si el enlace no se pudo leer, el panel te lo dice y no envía la petición sin él.
 - **Si Flow rechaza un clip,** la IA corrige el texto con la misma escena y las mismas frases, y lo pide otra vez sin pasar de tu máximo de créditos.
   Si tampoco pasa, te propone otra forma y espera tu respuesta.
-- **Si Google pide parar,** el estudio se detiene, no insiste y te enseña cómo seguir.
+- **Los clips de Flow se piden con calma.** Uno a la vez y con una pausa entre ellos, más larga si algo no va bien. Google no publica sus límites:
+  así es menos fácil toparse con ellos, pero puede avisar de todos modos. El panel te dice cuánto va a tardar.
+- **Si Google pide parar,** el estudio se detiene, no insiste y te enseña cómo seguir. Si le dices que pruebe otra vez, espera a que toque y sigue.
 - **Créditos sin sorpresas.** Lo que Flow tarda en devolver cuenta como gastado, y un clip que ya se pagó no se vuelve a pedir.
 - **La voz de Google llega con el segundo de cada palabra,** así que el video se arma antes.
 - **El panel se pone al día solo** cuando cambian sus archivos y no hay nada en marcha. Antes comprueba que la versión nueva arranca.

@@ -7,7 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
-const sistema = require('./sistema');
+const sistema = require('./sistema'), ritmo = require('./ritmo');
 
 const RAIZ = path.resolve(__dirname, '..');
 const PERFIL = path.join(RAIZ, '.navegador'), SENA = path.join(PERFIL, 'estudio.json');
@@ -53,8 +53,10 @@ async function conSesion(p, veces = 20) {
   for (let i = 0; i < veces; i++, await espera(700)) if (await p.evaluate(() => location.host === 'flow.google.com' && !!document.querySelector('[href*="accounts.google.com/SignOutOptions"]')).catch(() => false)) return true;
   return false;
 }
-// Lo que el panel enseña sin tener que abrir la ventana: si hay sesión, tu saldo y lo que cuesta cada modelo. Nada más se guarda.
-function anota(datos) { let d = {}; try { d = JSON.parse(fs.readFileSync(SENA, 'utf8')); } catch { /* la primera vez no existe */ } fs.writeFileSync(SENA, JSON.stringify({ ...d, ...datos })); }
+// Lo que el panel enseña sin tener que abrir la ventana: si hay sesión, tu saldo, lo que cuesta cada modelo y a qué hora se pidieron los últimos
+// clips, para no ir demasiado rápido. Nada más se guarda.
+const apuntado = () => { try { return JSON.parse(fs.readFileSync(SENA, 'utf8')); } catch { return {}; } }; // la primera vez no existe
+const anota = (datos) => fs.writeFileSync(SENA, JSON.stringify({ ...apuntado(), ...datos }));
 const anotaSesion = (bien) => anota({ sesion: bien ? new Date().toISOString() : '' });
 async function sesion() {
   const b = await abrir();
@@ -312,7 +314,7 @@ async function haceClip(p, descargas, E, c, faltan) {
   if (corto(await caja.evaluate((e) => e.innerText)) !== corto(c.texto)) throw new Error('El texto no quedó completo en Flow y no generé nada.');
   await p.evaluate((s) => document.querySelectorAll(s).forEach((e) => { e.dataset.estudio = 'antes'; }), FICHA);
   const enviar = await p.waitForSelector('button[type=submit]:not([disabled])', { visible: true, timeout: 90000 }).catch(() => { throw new Error('Flow no dejó generar el clip.'); });
-  await pulsa(enviar);
+  await pulsa(enviar); anota(ritmo.pide(apuntado()));
   E.queda -= pide;
   let visto = false;
   for (const ini = Date.now(); ; await espera(1500)) {
@@ -326,12 +328,12 @@ async function haceClip(p, descargas, E, c, faltan) {
       return { hay: true, mal: mal ? dice(mal) || 'sin explicación' : '', va: !!f.querySelector('flow-pending-tile'), pct: /(\d+)\s*%/.exec(dice(f))?.[1] };
     }, FICHA).catch(() => ({ hay: visto, va: true }));
     visto ||= v.hay;
-    if (v.mal) { const freno = frena(v.mal); if (freno) anota({ freno: Date.now() }); throw Object.assign(new Error('Flow no pudo hacerlo: ' + loQueDice(v.mal)), { pide, freno }); }
-    if (v.hay && !v.va) { anota({ freno: 0 }); break; }
+    if (v.mal) { const freno = frena(v.mal); anota(ritmo.acaba({ mal: true, freno })); throw Object.assign(new Error('Flow no pudo hacerlo: ' + loQueDice(v.mal)), { pide, freno }); }
+    if (v.hay && !v.va) { anota(ritmo.acaba()); break; }
     if (v.pct) cuenta({ paso: `${c.titulo}: ${v.pct} %`, indice: c.indice });
     await sinAvisos(p);
-    if (!visto && Date.now() - ini > 45000) { const freno = frena(v.aviso || ''); if (freno) anota({ freno: Date.now() }); E.queda += pide; throw Object.assign(new Error('Flow no empezó el clip.' + (v.aviso ? ' Dice: ' + v.aviso.slice(0, 300) : '')), { freno }); }
-    if (Date.now() - ini > 720000) throw Object.assign(new Error('Flow tardó más de 12 minutos con este clip. Búscalo en tu proyecto de Flow.'), { pagado: true, entrar: true });
+    if (!visto && Date.now() - ini > 45000) { const freno = frena(v.aviso || ''); anota(ritmo.acaba({ mal: true, freno: freno || undefined })); E.queda += pide; throw Object.assign(new Error('Flow no empezó el clip.' + (v.aviso ? ' Dice: ' + v.aviso.slice(0, 300) : '')), { freno }); }
+    if (Date.now() - ini > 720000) { anota(ritmo.acaba({ mal: true })); throw Object.assign(new Error('Flow tardó más de 12 minutos con este clip. Búscalo en tu proyecto de Flow.'), { pagado: true, entrar: true }); }
   }
   cuenta({ paso: `${c.titulo}: lo descargo`, indice: c.indice });
   // Si no se puede descargar, el clip ya está hecho y pagado: no se vuelve a generar.
@@ -369,12 +371,19 @@ async function bajaClip(p, descargas, nombre) {
 }
 
 // ---------- la tanda: los clips en orden ----------
-// `ventana` hace el trabajo de verdad (entra, haz, saldo y viva); aquí solo se decide qué pasa cuando algo falla, y así se prueba sin Google.
+// Los clips se piden de uno en uno, con una pausa entre ellos (ritmo.js). La ventana sigue abierta mientras tanto.
+const aLas = (t) => new Date(t).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' });
+const PORQUE = { aviso: 'Google avisó hace poco y voy con calma', fallo: 'el anterior no salió', muchos: 'hoy ya van varios clips' };
+async function aguarda(ventana, c) {
+  for (let t; (t = ventana.turno()).a > Date.now() && ventana.viva(); await espera(Math.min(t.a - Date.now(), 2000))) cuenta({ paso: `Pausa entre clips: pido «${c.titulo}» a las ${aLas(t.a)}${t.por ? ', porque ' + PORQUE[t.por] : ''}`, indice: c.indice });
+}
+// `ventana` hace el trabajo de verdad (entra, haz, saldo, turno y viva); aquí solo se decide qué pasa cuando algo falla, y así se prueba sin Google.
 async function tanda(E, cosas, ventana, pausa = 5000) {
   let alto = null, dentro = false, empezo = false; // alto: lo que impide seguir también con los demás
   const repetidos = new Set();
   for (let i = 0; i < cosas.length; i++) {
     const c = cosas[i];
+    if (!alto) { await aguarda(ventana, c); if (!ventana.viva()) alto = { motivo: 'La ventana del estudio se cerró.' }; }
     if (alto) { cuenta({ fallo: c.indice, ...alto }); continue; }
     cuenta({ paso: c.titulo, indice: c.indice });
     try {
@@ -436,19 +445,23 @@ async function hacer() {
   const clips = E.cosas.filter((c) => c.tipo === 'clip');
   const termina = async () => { if (transcritas.length) { cuenta({ paso: 'Anoto en qué segundo cae cada palabra' }); await Promise.all(transcritas); } cuenta({ listo: true }); };
   if (!clips.length) return termina();
+  // Después de un aviso de Google la espera es larga: se deja para luego y, mientras, el panel puede trabajar en otros videos.
+  const turno = () => ritmo.turno(apuntado()), { a } = turno();
+  if (a - Date.now() > ritmo.CALMA) { cuenta({ espera: a }); return termina(); }
+  // Un clip que toma su imagen de otro va siempre después de ese.
+  const cosas = [], puestos = new Set();
+  const pon = (c) => { if (!c || puestos.has(c)) return; puestos.add(c); for (const x of c.imagenes || []) pon(clips.find((k) => k.indice === x.indice)); cosas.push(c); };
+  clips.forEach(pon);
+  await aguarda({ turno, viva: () => true }, cosas[0]);
   const b = await abrir();
   try {
     const p = (await b.pages())[0], descargas = await descargasEn(b, E.carpeta);
     p.setDefaultTimeout(30000);
     await (await p.createCDPSession()).send('Emulation.setFocusEmulationEnabled', { enabled: true }); // sigue aunque uses otra ventana
-    // Un clip que toma su imagen de otro va siempre después de ese.
-    const cosas = [], puestos = new Set();
-    const pon = (c) => { if (!c || puestos.has(c)) return; puestos.add(c); for (const x of c.imagenes || []) pon(clips.find((k) => k.indice === x.indice)); cosas.push(c); };
-    clips.forEach(pon);
     await tanda(E, cosas, {
       entra: async () => { E.proyecto = await entraProyecto(p, E.proyecto).catch((e) => { if (!E.proyecto || e.red || /sesión/.test(e.message)) throw e; return entraProyecto(p, ''); }); },
       haz: (c, faltan) => haceClip(p, descargas, E, c, faltan),
-      saldo: () => saldo(p), viva: () => b.connected,
+      saldo: () => saldo(p), turno, viva: () => b.connected,
     });
     await b.close().catch(() => {});
     await termina();
