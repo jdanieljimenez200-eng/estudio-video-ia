@@ -7,8 +7,8 @@ if (a[0] === 'navegador') { await ventanaDeGoogle(); process.exit(); }
 if (a[0] === 'models') { console.log('demo/modelo-uno\nollama/local:7b\nesto no es un modelo'); process.exit(); }
 if (a[0] === 'usage' || a.includes('/usage')) process.exit();
 const ia = a[0] === 'run' ? 'opencode' : a[0] === 'exec' ? 'codex' : a.includes('--settings') ? 'antigravity' : 'claude';
-const busca = todo.includes('"encontradas":'); // buscar skills: trabaja desde una carpeta vacía
-fs.appendFileSync(path.join(AQUI, 'ordenes.jsonl'), JSON.stringify({ ia, args: a, permisos: process.env.OPENCODE_CONFIG_CONTENT || '', desde: process.cwd(), aqui: busca ? fs.readdirSync('.') : null }) + '\n');
+const busca = todo.includes('"encontradas":'), repo = todo.includes('"demas":'); // buscar skills y leer un repositorio: trabaja desde una carpeta vacía
+fs.appendFileSync(path.join(AQUI, 'ordenes.jsonl'), JSON.stringify({ ia, args: a, permisos: process.env.OPENCODE_CONFIG_CONTENT || '', desde: process.cwd(), aqui: busca || repo ? fs.readdirSync('.') : null }) + '\n');
 const dice = (o) => console.log(JSON.stringify(o));
 const fin = (t) => ({
   claude: () => dice({ type: 'result', is_error: false, result: t }),
@@ -27,8 +27,14 @@ function abreSkills() {
   else if (ia === 'antigravity') { for (const [AbsolutePath, state] of [...si.map(([x]) => [path.resolve(x), 'DONE']), [path.resolve(no), 'ERROR']]) dice({ step_update: { step_type: 'tool', state, tool_name: 'view_file', tool_info: { parameters: { AbsolutePath } } } }); dice({ step_update: { step_type: 'tool', state: 'DONE', tool_name: 'run_command', tool_info: { parameters: { CommandLine: mira } } } }); }
   else { dice({ type: 'tool_use', part: { tool: 'skill', state: { status: 'completed', input: { name: 'hyperframes' } } } }); for (const [filePath, status] of [[si[1][0], 'completed'], [si[2][0], 'completed'], [no, 'error']]) dice({ type: 'tool_use', part: { tool: 'read', state: { status, input: { filePath } } } }); }
 }
-await espera(busca ? 150 : 400);
-if (busca) {
+await espera(busca || repo ? 150 : 400);
+if (repo) { // dice que sirven las de YouTube, duda de la primera que no lo es y, de paso, se inventa cosas
+  const nombre = /^Repositorio: (\S+)\. /m.exec(todo)[1], dentro = todo.split(/=== \w+ ===/)[1], ids = [...dentro.matchAll(/^### (\S+)/gm)].map((m) => m[1]), enlaces = [...dentro.matchAll(/^- ([\w.-]+\/\S+): /gm)].map((m) => m[1]);
+  if (/lento/.test(nombre)) await espera(60000);
+  const s = (id, sirve, mas) => ({ id, sirve, titulo: 'Título de ' + id, para: 'Para ' + id, porque: 'Porque sí', cuando: 'guion', ...mas }), yt = ids.filter((x) => /youtube/.test(x)), otras = ids.filter((x) => !/youtube/.test(x));
+  const skills = ids.length ? [...otras.slice(1, 2).map((x) => s(x, 'no')), ...otras.slice(0, 1).map((x) => s(x, 'quizá', { cuando: 'nunca' })), ...yt.map((x) => s(x, 'sí', { id: x.toUpperCase() })), ...yt.map((x) => s(x, 'no')), s('inventada', 'si'), ...otras.slice(2, 3).map((x) => s(x, 'tal vez')), null] : [...enlaces.slice(0, 2).map((x) => s(x, 'si')), s('nadie/inventado', 'si')];
+  fin(/roto/.test(nombre) ? 'No pude, lo siento' : 'Aquí va:\n```json\n' + JSON.stringify({ respuesta: 'Te sirven las de YouTube.', skills, demas: 'De negocios' }) + '\n```');
+} else if (busca) {
   if (/"busca":"LENTO/.test(todo)) await espera(60000);
   const r = (repo, skill = '') => ({ repo, skill, titulo: 'Título', para: 'Para algo', porque: 'Por algo' });
   fin(/"busca":"ROTA/.test(todo) ? 'No pude, lo siento' : 'Aquí va:\n```json\n' + JSON.stringify({ respuesta: 'Creo que es la primera.', skills: [r('uno/negocios', 'youtube-retention-pass'), r('https://github.com/dos/youtube-agent-skill'), r('uno/negocios', 'youtube-retention-pass'), r('nadie/inventado'), r('cuatro/youtube-pass-old'), r('../../raro')] }) + '\n```');

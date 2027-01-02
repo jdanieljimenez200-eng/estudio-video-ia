@@ -185,11 +185,12 @@ const GUIA = [
 <li><b>Elegir en un video:</b> en la petición pulsa “Elegir skills” y marca “Usar” o “No usar”. Lo que dejes en “Automático” lo decide la IA.</li>
 <li><b>Apagar una para siempre:</b> entra en Skills → Mis skills y usa su interruptor. Las básicas se quedan encendidas porque sin ellas no hay video.</li></ul>
 <h3>Encontrar más</h3>
-<ul><li><b>Buscar:</b> en Skills → Descubrir, escribe un tema o el nombre, aunque lo recuerdes a medias. Es al instante y no gasta nada.</li>
+<p>Está todo en Skills → Descubrir:</p>
+<ul><li><b>Con un repositorio de GitHub:</b> pega el enlace y pulsa “Analizar”. Tu IA lee las skills que trae y te dice, en español, cuáles te sirven para tus videos, cuáles podrían servirte y cuáles no, con el motivo. Suele tardar menos de un minuto y gasta un poco de tu plan. Si vuelves a abrirlo, te enseña lo que ya dijo sin gastar otra vez.</li>
+<li><b>Buscar:</b> escribe un tema o el nombre, aunque lo recuerdes a medias. Es al instante y no gasta nada.</li>
 <li><b>Que la busque la IA:</b> tarda alrededor de un minuto y gasta un poco de tu plan. Busca también en internet, te dice cuál cree que es y te explica cada una.</li>
-<li><b>Con el enlace:</b> si ya lo tienes, pégalo y pulsa “Revisar”.</li>
 <li><b>Escribirla tú:</b> ponle nombre, di cuándo usarla y explica los pasos.</li></ul>
-<p>“Revisar” te enseña lo que trae: sus instrucciones, sus archivos y avisos si incluye programas. Nada se instala hasta que tú lo eliges.</p>
+<p>Antes de instalar puedes leer las instrucciones de cada una y ver sus archivos. El panel te avisa si incluye programas o si usa la clave de otro servicio, y esas no las marca por ti. Nada se instala hasta que tú lo eliges.</p>
 <blockquote>Una skill de otra persona le da órdenes a tus agentes en tu PC. Lee lo que hace e instala solo las de gente en la que confíes. Los avisos ayudan, pero no garantizan que sea segura.</blockquote>
 <p>Las que añades las usan todos los agentes. Puedes apagarlas sin perderlas: quedan guardadas en <code>skills-apagadas</code>.</p>` },
 

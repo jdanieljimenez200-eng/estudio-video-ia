@@ -69,19 +69,20 @@
       <nav class="vers pest" id="s-tabs" aria-label="Apartados de Skills"></nav>
       <div id="s-mias">
         <div class="duo">
-          <section class="grupo"><h3>Encontrar skills nuevas</h3><p class="sua">Las que otras personas comparten para hacer mejores videos. Búscalas por tema o por nombre, aunque no lo recuerdes bien.</p><div class="fila"><a class="btn pri" href="#skills/descubrir">Descubrir skills</a></div></section>
+          <section class="grupo"><h3>Encontrar skills nuevas</h3><p class="sua">Las que otras personas comparten para hacer mejores videos. Búscalas por tema, o pega un repositorio de GitHub y tu IA te dice cuáles te sirven.</p><div class="fila"><a class="btn pri" href="#skills/descubrir">Descubrir skills</a></div></section>
           <section class="grupo"><h3>Escribir una propia</h3><p class="sua">Guarda tu forma de hacer algo, y los agentes la seguirán en cada video.</p><div class="fila"><button class="btn" data-escribir="">Escribir skill</button></div></section>
         </div>
         <div id="s-lista"></div>
       </div>
       <div id="s-videos" hidden></div>
       <div id="s-descubrir" hidden>
+        <section class="grupo"><h3>¿Tienes un repositorio de GitHub? <button type="button" class="ayuda" data-ayuda="repositorio" aria-label="Ayuda">?</button></h3><p class="sua">Pega el enlace. Tu IA lee las skills que trae y te dice cuáles te sirven para tus videos. Nada se instala sin que lo apruebes.</p>
+          <form class="alta" id="traer"><input id="s-url" required maxlength="400" placeholder="https://github.com/usuario/repositorio" aria-label="Enlace del repositorio" autocomplete="off"><button class="btn pri">Analizar</button></form>
+          <div class="ata" id="sk-repos"></div></section>
         <section class="grupo"><h3>¿Qué quieres que tu IA haga mejor? <button type="button" class="ayuda" data-ayuda="descubrir" aria-label="Ayuda">?</button></h3>
           <form class="alta" id="busca-sk"><input id="sk-q" type="search" required maxlength="120" placeholder="Un tema o un nombre, aunque no lo recuerdes bien" aria-label="Qué skill buscas" autocomplete="off"><button class="btn pri">Buscar</button><button type="button" class="btn" data-buscaia>Que la busque la IA</button></form>
           <div class="ata" id="sk-temas"></div></section>
         <div id="s-hallado" aria-live="polite"></div>
-        <section class="grupo"><h3>¿Ya tienes el enlace?</h3><p class="sua">Pega el repositorio de GitHub. Primero verás qué trae; nada se instala sin que lo apruebes.</p>
-          <form class="alta" id="traer"><input id="s-url" required maxlength="400" placeholder="https://github.com/usuario/repositorio" aria-label="Enlace del repositorio" autocomplete="off"><button class="btn">Revisar</button></form></section>
       </div>
     </div>
     <div id="v-guia" class="guia" hidden></div>

@@ -147,14 +147,17 @@ varias y puedes añadir más.
   hechos con la versión 1.0.0 salen sin registro.
 - **Elegir en un video.** En la petición, “Elegir skills” te deja marcar “Usar” (hasta cinco) o “No usar”. El resto lo decide la IA.
 - **Apagar una siempre.** En **Skills → Mis skills**, con su interruptor. Las básicas se quedan encendidas porque sin ellas no hay video.
-- **Encontrar más.** En **Skills → Descubrir**, “Buscar” mira en GitHub y en [skills.sh](https://skills.sh) al momento, aunque recuerdes el
-  nombre a medias. “Que la busque la IA” tarda cerca de un minuto, gasta un poco de tu plan y te explica cada una en español.
+- **Saber cuáles te sirven de un repositorio.** En **Skills → Descubrir**, pega el enlace de GitHub y pulsa “Analizar”. La IA lee las que trae,
+  las compara con las que ya tienes y te dice en español cuáles ayudan a tus videos, cuáles podrían servirte y cuáles no, con el motivo. Si es
+  una lista de enlaces, te dice cuáles vale la pena abrir. Suele tardar menos de un minuto y gasta un poco de tu plan.
+- **Encontrar más.** Ahí mismo, “Buscar” mira en GitHub y en [skills.sh](https://skills.sh) al momento, aunque recuerdes el nombre a medias.
+  “Que la busque la IA” tarda cerca de un minuto, gasta un poco de tu plan y te explica cada una en español.
 
 Las que no quieres quedan bloqueadas en Claude, Antigravity y OpenCode. Con Codex, casi todas las que trae el estudio solo se
 le pide que no las abra; si lo hace, lo verás en el video.
 
-“Revisar” te enseña las instrucciones, los archivos y los avisos antes de instalar. **Una skill de otra persona le da órdenes a la IA en tu
-computadora:** instala solo las de gente en la que confíes.
+Antes de instalar puedes leer las instrucciones de cada una, ver sus archivos y los avisos: si trae programas, si usa la clave de otro servicio
+o si manda descargar algo. **Una skill de otra persona le da órdenes a la IA en tu computadora:** instala solo las de gente en la que confíes.
 
 ## Cuánto cuesta
 
@@ -171,6 +174,8 @@ computadora:** instala solo las de gente en la que confíes.
 - La IA que elijas recibe los textos, imágenes y datos que necesita para trabajar. **Los modelos gratuitos de OpenCode pueden guardar lo que
   envías para mejorar el modelo:** no los uses con datos privados de tus clientes.
 - El buscador de skills envía a skills.sh y a GitHub solo las palabras que escribes.
+- Para analizar un repositorio, la IA recibe los textos de sus skills, la lista de las tuyas y qué tipos de video haces. No le llega nada de tus
+  marcas, y mientras lee no puede cambiar archivos ni salir a internet.
 - El panel no ve tus contraseñas. Si conectas Google, la sesión de esa ventana y la clave de voz se quedan en la carpeta `.navegador`, en tu
   computadora: está excluida de Git y las IAs tienen prohibido abrirla.
 - Los agentes trabajan sin preguntarte cada comando y pueden usar la terminal. Usa el estudio en una carpeta propia, con proyectos en los que confíes.

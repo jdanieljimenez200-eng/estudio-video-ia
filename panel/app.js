@@ -119,6 +119,7 @@ const AYUDAS = {
   skills: 'Guías que la IA consulta para trabajar mejor. <b>Automático:</b> ella elige según el video. <b>Usar:</b> le pides que la abra. <b>No usar:</b> se la bloqueamos en este video.',
   skillsusadas: 'Las que la IA abrió de verdad mientras hacía el video. <b>Siguió sus instrucciones:</b> leyó esa guía. <b>Usó sus archivos:</b> tomó de ahí sonidos, plantillas o programas. Los videos de antes de esta función salen sin registro.',
   descubrir: '<b>Buscar</b> es al instante y no gasta nada: mira en GitHub y en skills.sh, el directorio abierto de skills. <b>Que la busque la IA</b> tarda alrededor de un minuto y gasta un poco de tu plan: busca también en internet y te explica cada una en español. Nada se instala sin que lo revises.',
+  repositorio: 'La IA lee las skills del repositorio y las compara con lo que tu estudio ya sabe hacer. Tarda menos de un minuto y gasta un poco de tu plan. No puede abrir tus archivos ni ejecutar nada mientras lee. Si vuelves a pegar el mismo enlace, verás lo que dijo sin gastar otra vez.',
   material: 'Fotos, videos o logos que quieres que aparezcan. Primero súbelos en la sección Material.',
   peticiones: 'Cada tarjeta es un trabajo. Avanza de Nuevas a Listas; cuando esté en “Te toca a ti”, ábrela para aprobar o responder.',
   virales: 'Videos de otras cuentas que te sirven de inspiración. “Adaptar a mi marca” crea una petición con esa idea; nunca se copia el video.',
@@ -220,7 +221,7 @@ async function api(accion, datos) {
     const r = await fetch('/api/' + accion, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos) });
     const j = await r.json();
     if (!r.ok) throw new Error(j.error);
-    if (!['carpeta', 'enlace'].includes(accion)) await cargar();
+    if (!['carpeta', 'enlace', 'skillRevision', 'skillTexto'].includes(accion)) await cargar();
     return j;
   } catch (e) { avisar(e instanceof TypeError ? 'El panel no responde.' : e.message); return null; }
 }
@@ -229,7 +230,7 @@ const situacion = (id) => D.agente.actual?.id === id ? 'trabajando' : D.agente.c
 const NOMBRES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', opencode: 'OpenCode', equipo: 'El equipo', google: 'El estudio', panel: 'El estudio', usuario: 'Tú' };
 const PUESTOS = { guion: ['Guion', 'Propone la historia y los textos'], diseno: ['Diseño', 'Construye el video y saca la prueba'], revision: ['Revisión', 'Corrige la prueba y hace el video final'] };
 const FASES = [['guion', 'Guion'], ['diseno', 'Diseño'], ['revision', 'Revisión'], ['final', 'Final']];
-const HACE = { guion: 'escribiendo el guion', arreglo: 'corrigiendo lo que Flow rechazó', diseno: 'diseñando', revision: 'revisando', final: 'haciendo el final', flow: 'generando en Flow', voz: 'generando la voz', material: 'generando la voz y los clips', copys: 'escribiendo los copys', skills: 'buscando skills', enlaces: 'viendo tus enlaces' };
+const HACE = { guion: 'escribiendo el guion', arreglo: 'corrigiendo lo que Flow rechazó', diseno: 'diseñando', revision: 'revisando', final: 'haciendo el final', flow: 'generando en Flow', voz: 'generando la voz', material: 'generando la voz y los clips', copys: 'escribiendo los copys', skills: 'buscando skills', repo: 'leyendo un repositorio de skills', enlaces: 'viendo tus enlaces' };
 // Se acabó el plan de la IA: el panel espera a que se renueve y sigue solo.
 const aLas = (t) => { const d = new Date(t), h = d.toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' }); return d.toDateString() === new Date().toDateString() ? 'a las ' + h : `el ${d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })}, ${h}`; };
 const haciendo = (a) => `${esc(NOMBRES[a.motor])} está ${HACE[a.fase] || 'trabajando'}${a.modelo ? ` con ${esc(nombreModelo(a.motor, a.modelo) || a.modelo)}` : ''}`;
@@ -272,6 +273,9 @@ function verModelosOC() {
     ${!x?.instalado ? '<div class="fila"><button class="btn pri" data-instalar="opencode">Activar OpenCode</button></div>' : `<div class="fila"><input type="search" id="oc-busca" placeholder="Buscar modelo o proveedor" aria-label="Buscar modelo"><button class="btn" data-instalar="opencode">Conectar otra IA</button><button class="btn" data-releer>Actualizar lista</button></div>
     ${l.length ? Object.entries(Object.groupBy(l, (o) => o.grupo)).map(([g, os]) => `<section class="oc-g"><h3>${esc(g)}</h3><div class="mods" role="radiogroup" aria-label="${esc(g)}">${os.map(fila).join('')}</div></section>`).join('') + '<p class="sua" id="oc-nada" hidden>Ningún modelo coincide.</p>' : '<p class="idea">Leyendo tus modelos… Si no aparecen, pulsa “Actualizar lista”.</p>'}`}</div>`, true);
 }
+const laIA = () => elegido().id === 'equipo' ? equipo.guion : elegido().id; // para un encargo suelto trabaja una sola
+const iaLista = (m = laIA()) => !!D.agente.motores.find((x) => x.id === m)?.listo && !sinModelo([m]);
+const prepararIA = (m = laIA()) => D.agente.motores.find((x) => x.id === m)?.listo ? verModelos(m) : instalar(m);
 const sinModelo = (ias = usados()) => ias.includes('opencode') && !!D.agente.motores.find((m) => m.id === 'opencode')?.listo && !modeloDe('opencode');
 function verModelos(ia) {
   ia = ia || (sinModelo() ? 'opencode' : quienDisena());
@@ -412,7 +416,7 @@ function pintarInicio() {
   $('#saludo').textContent = (h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches') + '. ¿Qué hacemos hoy?';
   pintarBienvenida();
   sugerir($('#spot-idea'), SUGERENCIAS.inicio(D, filtro), 'Escribe la idea de tu próximo video');
-  $('#vivo').innerHTML = a.actual ? `<button class="vivo" data-${a.actual.copys ? `copys="${esc(a.actual.copys)}"` : a.actual.busca ? 'irdescubrir' : `peticion="${esc(a.actual.id)}"`}${a.actual.atencion ? ' data-ojo' : ''}><i class="pto va"></i><div><b>${haciendo(a.actual)}${a.cola.length ? ` · ${a.cola.length} en cola` : ''}</b><span>${esc(a.actual.actividad)}</span></div></button>` : '';
+  $('#vivo').innerHTML = a.actual ? `<button class="vivo" data-${a.actual.copys ? `copys="${esc(a.actual.copys)}"` : a.actual.repo ? 'verrepo' : a.actual.busca ? 'irdescubrir' : `peticion="${esc(a.actual.id)}"`}${a.actual.atencion ? ' data-ojo' : ''}><i class="pto va"></i><div><b>${haciendo(a.actual)}${a.cola.length ? ` · ${a.cola.length} en cola` : ''}</b><span>${esc(a.actual.actividad)}</span></div></button>` : '';
   $('#tablero').innerHTML = COLUMNAS.map(([nom, color, estados, vacio]) => {
     const l = ps.filter((p) => estados.includes(p.estado === 'nueva' && situacion(p.id) === 'trabajando' ? 'en-proceso' : p.estado));
     const fin = estados.includes('lista');
@@ -494,7 +498,7 @@ function verViral(id, marca) {
 // ---------- skills ----------
 const ORIGEN = (s) => !s.panel ? 'Del estudio' : s.panel.origen === 'github' ? 'GitHub' : 'Escrita por ti';
 const nombreSkill = (id) => D.skills.find((x) => x.id === id)?.nombre || bonito(String(id).split(':').pop());
-const bonito = (id) => titulo(id).replace(/\byoutube\b/gi, 'YouTube').replace(/\btiktok\b/gi, 'TikTok').replace(/\b(seo|ugc|ai|3d)\b/gi, (x) => x.toUpperCase());
+const bonito = (id) => titulo(id).replace(/\byoutube\b|^yt\b/gi, 'YouTube').replace(/\btiktok\b/gi, 'TikTok').replace(/\b(seo|ugc|ai|3d)\b/gi, (x) => x.toUpperCase());
 // Redibuja solo si algo cambió, y sin repetir la animación de entrada.
 const pon = (el, h) => { if (el.puesto === h) return; el.classList.toggle('quieta', el.puesto !== undefined); el.innerHTML = h; el.puesto = h; };
 // Lo que abrió la IA en una entrega, sumando sus versiones. null: nadie lo anotó.
@@ -540,24 +544,26 @@ function hallazgoHTML(x) {
   const datos = [x.estrellas === undefined ? '' : `★ ${miles(x.estrellas)}`, usos ? `${miles(usos)} ${usos === 1 ? 'instalación' : 'instalaciones'}` : '', x.creada && 'desde ' + new Date(x.creada + 'T00:00').toLocaleDateString('es-MX', { month: 'short', year: 'numeric' }), x.licencia && 'licencia ' + x.licencia].filter(Boolean).join(' · ');
   return `<article>${chips ? `<div class="sk-chips">${chips}</div>` : ''}<h3>${esc(x.titulo || bonito(una || repo))}</h3><p class="sua chico">${esc(x.repo)}${una && una !== repo ? ` · ${esc(una)}` : ''}</p>
     <p class="sk-para">${esc(x.para || x.descripcion || 'Su autor no escribió una descripción. Ábrela en GitHub para saber más.')}</p>${x.porque ? `<p class="sua chico">${esc(x.porque)}</p>` : ''}<p class="sk-datos">${esc(datos)}</p>
-    <div class="fila">${mia ? `<button class="btn" data-verskill="${esc(mia)}">Ver la mía</button>` : estudio ? '' : `<button class="btn pri" data-traerskill="${esc(x.repo)}" data-quiero="${esc(una)}">Revisar</button>`}<a class="btn" href="https://github.com/${esc(x.repo)}" target="_blank" rel="noopener noreferrer">Ver en GitHub</a></div></article>`;
+    <div class="fila">${mia ? `<button class="btn" data-verskill="${esc(mia)}">Ver la mía</button>` : estudio ? '' : `<button class="btn pri" data-traerskill="${esc(x.repo)}" data-quiero="${esc(una)}">${una ? 'Revisar' : 'Analizar'}</button>`}<a class="btn" href="https://github.com/${esc(x.repo)}" target="_blank" rel="noopener noreferrer">Ver en GitHub</a></div></article>`;
 }
 function pintarDescubrir() {
+  pon($('#sk-repos'), D.repositorio?.vistos.length ? '<span class="sua chico">Ya analizados:</span>' + reposVistos() : '');
   pon($('#sk-temas'), TEMAS_SK.map((t) => `<button type="button" class="btn" data-temask="${t}">${t}</button>`).join(''));
   const b = D.descubrir, s = situacion('skills:ia'), va = s || b?.comprobando;
   if (!b) return pon($('#s-hallado'), '<div class="nota">Para usar el buscador, cierra la ventana negra del panel y vuelve a abrirlo.</div>');
   if (pediIA && !va) { pediIA = false; if (!b.error) directa = null; } // ya contestó: lo suyo pasa a primer plano
   const ia = b.ultima, bloqueIA = !ia ? '' : `<div class="tit"><h2>La IA buscó «${esc(ia.q)}»</h2><span class="sua">${esc([fecha(ia.fecha), ia.descartadas && `quitó ${ia.descartadas} que ya no ${ia.descartadas === 1 ? 'existe' : 'existen'}`].filter(Boolean).join(' · '))}</span></div>${ia.respuesta ? `<div class="nota sk-dijo"><b>${esc(NOMBRES[ia.de] || 'La IA')}</b>${esc(ia.respuesta)}</div>` : ''}${ia.aviso ? `<p class="sua chico">${esc(ia.aviso)}</p>` : ''}<div class="vir">${ia.lista.map(hallazgoHTML).join('')}</div>`;
   const nada = `<div class="nada"><h3>No encontré nada con ese nombre</h3><p class="sua">Prueba con otra palabra, o pulsa “Que la busque la IA”: ella también busca en internet y prueba con nombres parecidos.</p></div>`;
-  pon($('#s-hallado'), `${va ? `<div class="vivo"><i class="pto va"></i><div><b>${s === 'cola' ? 'En cola' : s ? haciendo(D.agente.actual) : 'Casi listo'}</b><span>${esc(s === 'cola' ? 'Empieza cuando termine lo actual.' : s ? D.agente.actual.actividad.replace(/^[`{].*/s, 'Escribiendo la respuesta…') : 'Comprobando cada una en GitHub…')}</span></div>${s ? `<button class="btn" data-detener="skills:ia">${s === 'cola' ? 'Quitar' : 'Detener'}</button>` : ''}</div>` : ''}
+  pon($('#s-hallado'), `${tarjetaRepo()}${va ? `<div class="vivo"><i class="pto va"></i><div><b>${s === 'cola' ? 'En cola' : s ? haciendo(D.agente.actual) : 'Casi listo'}</b><span>${esc(s === 'cola' ? 'Empieza cuando termine lo actual.' : s ? D.agente.actual.actividad.replace(/^[`{].*/s, 'Escribiendo la respuesta…') : 'Comprobando cada una en GitHub…')}</span></div>${s ? `<button class="btn" data-detener="skills:ia">${s === 'cola' ? 'Quitar' : 'Detener'}</button>` : ''}</div>` : ''}
     ${b.error && !va ? `<div class="nota"><b>No se pudo buscar con la IA</b>${esc(b.error)}</div>` : ''}
     ${directa ? `<section><div class="tit"><h2>Resultados de «${esc(directa.q)}»</h2><span class="sua">Las descripciones son de sus autores</span></div>${directa.aviso ? `<p class="sua chico">${esc(directa.aviso)}</p>` : ''}${directa.lista.length ? `<div class="vir">${directa.lista.slice(0, todasSk ? 99 : 9).map(hallazgoHTML).join('')}</div>${directa.lista.length > 9 && !todasSk ? `<div class="fila" style="justify-content:center"><button class="btn" data-todassk>Mostrar ${directa.lista.length - 9} más</button></div>` : ''}` : nada}</section>` : ''}
     ${!ia ? '' : directa ? `<details class="antes"><summary>Lo último que encontró la IA: «${esc(ia.q)}»</summary>${bloqueIA}</details>` : `<section>${bloqueIA}</section>`}`);
 }
 async function buscarSkills(conIA) {
   const c = $('#sk-q'), q = c.value.trim(); if (!q) { c.focus(); return avisar('Escribe qué buscas o toca un tema.'); }
-  const m = elegido().id === 'equipo' ? equipo.guion : elegido().id;
-  if (conIA) { if (!D.agente.motores.find((x) => x.id === m)?.listo) return instalar(); if (sinModelo([m])) return verModelos('opencode'); }
+  const m = laIA();
+  if (/github\.com\/[\w.-]+\/[\w.-]+/i.test(q)) { if (await traerRepo(q, $('#busca-sk .btn.pri'))) c.form.reset(); return; }
+  if (conIA && !iaLista(m)) return prepararIA(m);
   const bs = [...document.querySelectorAll('#busca-sk .btn,#sk-temas .btn')], b = $('#busca-sk .btn' + (conIA ? '[data-buscaia]' : '.pri')), dice = b.textContent;
   bs.forEach((x) => { x.disabled = true; }); b.textContent = 'Buscando…';
   // Lo inmediato se enseña siempre; mientras la IA trabaja ya hay algo que mirar.
@@ -565,12 +571,89 @@ async function buscarSkills(conIA) {
   if (conIA) { const e = await api('skillsIA', { q, motor: m, modelos: modelosElegidos() }); if (e) { pediIA = true; avisar(e.espera ? 'En cola: empieza cuando termine lo actual.' : NOMBRES[m] + ' ya está buscando en internet.'); } }
   bs.forEach((x) => { x.disabled = false; }); b.textContent = dice; pintarDescubrir();
 }
-async function traerSkill(repo, quiero, b) {
+
+// ---------- un repositorio de GitHub: qué trae y cuáles de sus skills sirven aquí ----------
+const SIRVEN = [['si', 'Te sirven'], ['quiza', 'Podrían servirte'], ['no', 'Parecen de video, pero aquí no ayudan']];
+const CUANDO = { idea: 'para las ideas', guion: 'para el guion', voz: 'para la voz', imagen: 'para las imágenes', montaje: 'para el montaje', sonido: 'para el sonido', revision: 'para revisar', publicar: 'para publicar' };
+let repo = null; // el que se está viendo. Cerrar el cuadro no lo pierde: queda en Descubrir
+async function traerRepo(url, b, quiero = '') {
   const dice = b.textContent; b.disabled = true; b.textContent = 'Trayendo…';
-  const r = await api('skillRevisar', { url: 'https://github.com/' + repo, quiero });
+  const r = await api('skillRevisar', { url, quiero });
   if (b.isConnected) { b.disabled = false; b.textContent = dice; }
-  if (r) revisarSkills(r, quiero);
+  if (!r) return false;
+  const analiza = !r.analisis && !quiero && iaLista();
+  repo = { ...r, quiero: quiero.toLowerCase(), va: analiza };
+  verRepo(); if (analiza) analizarRepo();
+  return true;
 }
+async function analizarRepo() {
+  const este = repo, m = laIA(); if (!iaLista(m)) return prepararIA(m);
+  este.va = true; este.error = ''; pintarRepo();
+  const r = await api('skillAnalizar', { token: este.token, motor: m, modelos: modelosElegidos() });
+  if (!r) este.va = false; else este.analisis = null;
+  if (repo === este) seguirRepo();
+}
+async function abrirRepo() {
+  const u = D.repositorio?.ultimo, r = u && await api('skillRevision', { token: u.token }); if (!r) return;
+  repo = { ...r, quiero: '', va: enAnalisis(r.token) }; verRepo();
+}
+const enAnalisis = (token) => D.agente.actual?.repo === token || D.agente.cola.some((x) => x.repo === token);
+// Mientras la IA lee, el cuadro se actualiza solo; lo que ya marcaste se queda marcado.
+async function seguirRepo() {
+  const este = repo; if (!este || !$('#r-dijo')) return;
+  if (este.va && !enAnalisis(este.token)) { const r = await api('skillRevision', { token: este.token }); este.va = false; if (r) Object.assign(este, r); if (repo !== este) return; }
+  pintarRepo();
+}
+function soltarRepo() { const r = repo; repo = null; if (!r.analisis && !r.va) api('skillDescartar', { token: r.token }); }
+function verRepo() {
+  mostrar(`<form class="dlg" data-instalaskills><button type="button" class="btn llano cierra" data-cerrar>Cerrar</button><h2>${esc(bonito(repo.nombre.split('/')[1]))}</h2>
+    <p class="sua"><a href="${esc(repo.url)}" target="_blank" rel="noopener noreferrer">${esc(repo.url.replace('https://', ''))}</a> · ${repo.total ? contar(repo.skills, 'skill', 'skills') : 'no trae skills'}</p>
+    <div id="r-dijo" aria-live="polite"></div><div id="r-lista"></div>${repo.total ? '<p class="sua chico" id="r-confia">Una skill da instrucciones a tus agentes, y ellos trabajan en tu PC. Instala solo las de gente en la que confíes.</p><div class="fila mando"><button class="btn pri" id="r-instala">Instalar</button></div>' : ''}</form>`);
+  pintarRepo();
+}
+function filaRepo(x, d) {
+  const mia = x.ya, nom = esc(d?.titulo || bonito(x.id)), datos = [d?.titulo && x.id, CUANDO[d?.cuando], x.trae && `trae ${x.trae} dentro`, x.pide.length && 'usa una clave de ' + conY(x.pide)].filter(Boolean).join(' · ');
+  const cuerpo = `<span><b>${nom}${mia ? ' <span class="chip">Ya la tienes</span>' : ''}</b>${datos ? `<span class="sua chico">${esc(datos)}</span>` : ''}<span class="que ${d ? '' : 'corta'}">${esc(d?.para || x.descripcion || 'Su autor no escribió una descripción.')}</span>${d?.porque ? `<span class="sua chico que">${esc(d.porque)}</span>` : ''}</span>`;
+  return `<div class="cand">${mia ? `<div class="mia"><i aria-hidden="true">✓</i>${cuerpo}<button type="button" role="switch" class="int" data-enciende="${esc(x.id)}" aria-label="Usar ${nom}"></button></div>` : `<label><input type="checkbox" name="ids" value="${esc(x.id)}" ${x.impide ? 'disabled' : ''}>${cuerpo}</label>`}
+    ${mia ? '' : x.impide ? `<p class="chico ojo2">No se puede instalar. ${esc(x.impide)}</p>` : x.avisos.map((a) => `<p class="chico ojo2">${esc(a)}</p>`).join('') + (d?.sirve === 'si' && (x.avisos.length || x.pide.length) ? '<p class="sua chico que porque">Por eso no va marcada. Si confías en su autor, márcala tú.</p>' : '')}
+    <details data-lee="${esc(x.id)}"><summary>Leer sus instrucciones${x.total > 1 ? ` y ver sus ${x.total} archivos` : ''}</summary><p class="sua chico">Abriendo…</p></details></div>`;
+}
+function pintarRepo() {
+  const r = repo, a = r.va ? null : r.analisis, m = laIA(), ia = esc(NOMBRES[m]), act = D.agente.actual?.repo === r.token ? D.agente.actual : null, cola = !act && enAnalisis(r.token), por = new Map(r.skills.map((x) => [x.id, x]));
+  const lee = r.total ? `las ${r.total} skills` : 'su explicación', boton = (t, c = '') => `<button type="button" class="btn ${c}" data-analizarepo>${t}</button>`, otra = `<div class="fila">${boton('Volver a analizar', 'llano')}<button type="button" class="btn llano" data-olvidarepo>Olvidar este repositorio</button></div>`;
+  pon($('#r-dijo'), r.va ? `<div class="vivo"><i class="pto va"></i><div><b>${cola ? 'En cola' : `${act ? esc(NOMBRES[act.motor]) : ia} está leyendo ${r.total === 1 ? 'la skill' : lee}`}</b><span>${esc(cola ? 'Empieza cuando termine lo actual. Mientras, puedes verlas aquí abajo.' : (act?.actividad || 'Empezando…').replace(/^[`{].*/s, 'Escribiendo lo que encontró…'))}</span></div><button type="button" class="btn" data-detener="skills:repo">${cola ? 'Quitar' : 'Detener'}</button></div>`
+    : a ? `<div class="nota sk-dijo"><b>${esc(NOMBRES[a.de] || 'La IA')}</b>${esc(a.respuesta || 'Esto es lo que encontré.')}</div>`
+    : `<div class="nota sk-dijo"><b>${r.error ? 'No se pudo analizar' : r.total === 1 ? '¿Te sirve?' : r.total ? '¿Cuáles te sirven?' : '¿Te sirve?'}</b>${esc(r.error || (iaLista(m) ? `${NOMBRES[m]} puede leer ${r.total === 1 ? 'la skill' : lee} y decírtelo en español.` : 'Activa una IA y te lo dirá en español, después de leer ' + (r.total === 1 ? 'la skill' : lee) + '.'))}</div><div class="fila">${boton(!iaLista(m) ? 'Activar una IA' : r.error ? 'Intentar otra vez' : `Que ${r.total === 1 ? 'la' : r.total ? 'las' : 'la'} lea ${ia}`, 'pri')}${ayuda('repositorio')}</div>`);
+  // Un repositorio sin skills: lo que la IA recomienda abrir de su lista de enlaces.
+  if (!r.total) return pon($('#r-lista'), (a?.skills || []).filter((x) => x.sirve !== 'no').map((x) => `<div class="grupo"><h3>${esc(x.titulo || x.id)}</h3><p>${esc(x.para)}</p><p class="sua chico">${esc([x.id, x.porque].filter(Boolean).join(' · '))}</p><div class="fila"><button type="button" class="btn pri" data-abrerepo="${esc(x.url)}">Analizar</button><a class="btn" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">Ver en GitHub</a></div></div>`).join('') + (a ? otra : ''));
+  const lista = (l) => `<div class="lista">${l.map(([x, d]) => filaRepo(x, d)).join('')}</div>`, grupo = (t, l) => l.length ? `<div class="grupo"><h3>${t} <span class="sua chico">${l.length}</span></h3>${lista(l)}</div>` : '';
+  const dichas = (a?.skills || []).filter((x) => por.has(x.id)).map((d) => [por.get(d.id), d]), vistas = new Set(dichas.map(([x]) => x.id)), pedida = por.get(r.quiero), grupos = [];
+  if (pedida && !vistas.has(r.quiero)) { vistas.add(r.quiero); grupos.push(grupo('La que buscabas', [[pedida]])); }
+  for (const [k, n] of SIRVEN) grupos.push(grupo(n, dichas.filter(([, d]) => d.sirve === k)));
+  let resto = r.skills.filter((x) => !vistas.has(x.id));
+  if (!a && !pedida) { const v = resto.filter((x) => x.parece); if (resto.length <= 12 || !v.length) { grupos.push(`<div class="grupo">${lista(resto.map((x) => [x]))}</div>`); resto = []; } else { grupos.push(grupo('Las que hablan de video', v.map((x) => [x]))); resto = resto.filter((x) => !x.parece); } }
+  pon($('#r-lista'), grupos.join('') + (resto.length ? `<details class="antes"><summary>${vistas.size || !a ? 'Las demás' : 'Ver lo que trae'} (${resto.length})${a?.demas ? `<span class="sua chico"> · ${esc(a.demas)}</span>` : ''}</summary>${lista(resto.map((x) => [x]))}</details>` : '') + (a ? otra : ''));
+  // De entrada van marcadas las que sirven y no piden nada raro. En cuanto tocas una casilla, mandas tú.
+  const puede = r.skills.filter((x) => !x.impide); $('#r-confia').hidden = $('#r-instala').parentElement.hidden = !puede.length;
+  if (!r.tocado) r.marcadas = new Set((a ? dichas.filter(([x, d]) => !x.impide && (d.sirve === 'si' && !x.avisos.length && !x.pide.length || x.id === r.quiero && d.sirve !== 'no')).map(([x]) => x) : puede.filter((x) => puede.length === 1 || x.id === r.quiero)).map((x) => x.id));
+  for (const c of document.querySelectorAll('#r-lista [name=ids]')) c.checked = r.marcadas.has(c.value);
+  for (const b of document.querySelectorAll('#r-lista [data-enciende]')) { const s = D.skills.find((x) => x.id === b.dataset.enciende); b.hidden = !s || s.base; b.setAttribute('aria-checked', !!s?.activa); }
+  contarRepo();
+}
+function contarRepo() { const n = repo.marcadas.size; $('#r-instala').textContent = n ? `Instalar ${n} ${n === 1 ? 'skill' : 'skills'}` : 'Instalar'; }
+async function leerSkillDe(d) {
+  if (!d.open || d.dataset.leida) return; d.dataset.leida = 1;
+  const r = await api('skillTexto', { token: repo.token, id: d.dataset.lee }); if (!r) { delete d.dataset.leida; d.open = false; return; }
+  d.lastElementChild.outerHTML = `<div><pre>${esc(r.texto)}</pre>${r.archivos.length > 1 ? `<p class="chico sua">${r.archivos.map((a) => `<code>${esc(a)}</code>`).join('<br>')}</p>` : ''}</div>`;
+}
+const sirvenDe = (r) => [r.si && `${r.si} te ${r.si === 1 ? 'sirve' : 'sirven'}`, r.quiza && `${r.quiza} ${r.quiza === 1 ? 'podría' : 'podrían'} servirte`].filter(Boolean).join(' · ') || 'ninguna te hace falta';
+// Mientras la IA lee, o si algo salió mal, se ve en Descubrir aunque cierres el cuadro.
+function tarjetaRepo() {
+  const r = D.repositorio?.ultimo, s = situacion('skills:repo');
+  if (s) return `<div class="vivo"><i class="pto va"></i><div><b>${s === 'cola' ? 'En cola' : haciendo(D.agente.actual)}</b><span>${esc(r?.nombre || '')}</span></div><button class="btn" data-verrepo>Ver</button></div>`;
+  return r?.error ? `<div class="grupo sk-repo"><div><h3>No se pudo analizar ${esc(r.nombre)}</h3><p class="sua">${esc(r.error)}</p></div><div class="fila"><button class="btn pri" data-verrepo>Ver</button><button class="btn" data-quitarepo>Quitar</button></div></div>` : '';
+}
+const reposVistos = () => (D.repositorio?.vistos || []).map((r) => `<button type="button" class="btn" data-abrerepo="${esc(r.enlace)}" title="${esc(`${r.nombre}: ${sirvenDe(r)}`)}">${esc(r.nombre.split('/')[1])}${r.si ? ` <span>${r.si} ${r.si === 1 ? 'sirve' : 'sirven'}</span>` : ''}</button>`).join('');
 
 // ---------- skills de un video o de una petición ----------
 const COMO = { guia: 'siguió sus instrucciones', archivos: 'usó sus archivos' };
@@ -628,17 +711,6 @@ async function escribirSkill(id) {
     <label class="campo"><span>Cuándo usarla</span><textarea name="descripcion" required maxlength="1000" style="min-height:72px" placeholder="Ej. Úsala siempre que haya que escribir el inicio de un reel">${esc(v.descripcion)}</textarea><small>El agente lee esto para decidir si la abre.</small></label>
     <label class="campo"><span>Instrucciones</span><textarea name="cuerpo" required maxlength="60000" style="min-height:220px" placeholder="Explica paso a paso qué hacer, qué evitar y da uno o dos ejemplos">${esc(v.cuerpo)}</textarea></label>
     <div class="fila"><button class="btn pri">${id ? 'Guardar cambios' : 'Crear skill'}</button></div></form>`, true);
-}
-let revisando = null;
-function revisarSkills(r, quiero = '') {
-  revisando = r;
-  const una = r.skills.filter((s) => !s.impide).length === 1, marcada = (s) => una || s.id === quiero.toLowerCase();
-  mostrar(`<form class="dlg" data-instalaskills><button type="button" class="btn llano cierra" data-cerrar>Cancelar</button><h2>Revisa antes de instalar</h2><p class="sua"><a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(r.url)}</a></p>
-    <p class="idea">Una skill da instrucciones a tus agentes, y ellos trabajan en tu PC. Instala solo las de gente en la que confíes.${r.total > r.skills.length ? ` Este repositorio trae ${r.total}; aquí ves ${r.skills.length}.` : ''}</p>
-    <div class="grupo"><div class="lista">${r.skills.map((s) => `<div class="cand"><label><input type="checkbox" name="ids" value="${esc(s.id)}" ${s.impide ? 'disabled' : marcada(s) ? 'checked' : ''}><span><b>${esc(bonito(s.id))}</b><span class="sua chico">${esc(s.descripcion || 'Sin descripción')}</span></span></label>
-      ${s.impide ? `<p class="chico ojo2">No se puede instalar. ${esc(s.impide)}</p>` : s.avisos.map((a) => `<p class="chico ojo2">${esc(a)}</p>`).join('')}
-      <details><summary>Leer instrucciones y ver ${s.total === 1 ? 'su archivo' : 'sus ' + s.total + ' archivos'}</summary><pre>${esc(s.texto)}</pre>${s.total > 1 ? `<p class="chico sua">${s.archivos.map((a) => `<code>${esc(a)}</code>`).join('<br>')}</p>` : ''}</details></div>`).join('')}</div></div>
-    <div class="fila mando"><button class="btn pri">Instalar las elegidas</button></div></form>`);
 }
 
 // ---------- marcas ----------
@@ -753,7 +825,7 @@ const eligeVersiones = (l, id = '') => VERSIONES.map(([k, t, sub, ay]) => `<labe
 const marcadas = (caja) => [...caja.querySelectorAll('[name=versiones]:checked')].map((x) => x.value);
 
 const visor = (m) => `<div class="visor">${m.tipo === 'video' ? `<video controls autoplay playsinline src="${esc(media(m.ruta))}"></video>` : m.tipo === 'audio' ? `<audio controls autoplay src="${esc(media(m.ruta))}"></audio>` : `<img src="${esc(media(m.ruta))}" alt="">${BOTON_LUPA()}`}</div>`;
-const mostrar = (html, angosto) => { const d = $('#dlg'); if (revisando && !html.includes('data-instalaskills')) soltarRevision(); d.classList.toggle('angosto', !!angosto); d.innerHTML = html; abierta = null; copysAbierto = null; if (!d.open) d.showModal(); d.scrollTop = 0; };
+const mostrar = (html, angosto) => { const d = $('#dlg'); if (repo && !html.includes('data-instalaskills')) soltarRepo(); d.classList.toggle('angosto', !!angosto); d.innerHTML = html; abierta = null; copysAbierto = null; if (!d.open) d.showModal(); d.scrollTop = 0; };
 // ---------- copys con hashtags ----------
 const REDES = [['instagram', 'Instagram'], ['tiktok', 'TikTok'], ['facebook', 'Facebook'], ['youtube', 'YouTube']];
 let copysAbierto = null, porCopiar = {};
@@ -913,7 +985,6 @@ function clipHTML(p, x, i) {
     <div>${f ? `${visto}<p class="chico" style="overflow-wrap:anywhere;margin-top:6px">${esc(f.split('/').pop())}</p>${situacion(p.id) ? '' : `<button class="btn llano" data-quitarclip="${i}" data-id="${id}">${suya ? 'Repetir' : 'Cambiar'}</button>`}` : va ? `<span class="chip">${esc(va)}</span>` : suya ? `<span class="chip nar">${rechazados(p).includes(i) ? 'Flow lo rechazó' : 'Por generar'}</span>` : zona()}</div></div>`;
 }
 let clipsAbiertos = [];
-const soltarRevision = () => { const t = revisando.token; revisando = null; api('skillDescartar', { token: t }); };
 let medio = null; // prueba que se está viendo dentro de la petición
 const visorPeticion = (m) => m.tipo === 'video' ? `<div class="visor"><video controls playsinline preload="metadata" poster="${esc(mini(m.ruta))}" src="${esc(media(m.ruta))}" data-ruta="${esc(m.ruta)}"></video></div>` : `<div class="visor"><img src="${esc(media(m.ruta))}" alt="Imagen que acompaña a la propuesta">${BOTON_LUPA()}</div>`;
 const pasosEquipo = (p) => { if (!p.equipo || !p.fase) return ''; const n = p.estado === 'lista' ? 4 : FASES.findIndex(([k]) => k === p.fase); return `<ol class="equipo">${FASES.map(([k, t], i) => `<li class="${i < n ? 'ya' : i === n ? 'va' : ''}" ${i === n ? 'aria-current="step"' : ''}><b>${t}</b><small>${esc(NOMBRES[p.equipo[k === 'final' ? 'revision' : k]])}</small></li>`).join('')}</ol>`; };
@@ -1190,7 +1261,9 @@ const ACCIONES = {
   irdescubrir: () => { location.hash = '#skills/descubrir'; },
   todassk: () => { todasSk = true; pintarDescubrir(); },
   temask: (v) => { $('#sk-q').value = v; buscarSkills(); }, buscaia: () => buscarSkills(true),
-  traerskill: (v, d, b) => traerSkill(v, d.quiero, b),
+  traerskill: (v, d, b) => traerRepo('https://github.com/' + v, b, d.quiero), abrerepo: (v, d, b) => D.repositorio?.ultimo?.enlace === v ? abrirRepo() : traerRepo(v, b),
+  verrepo: () => abrirRepo(), analizarepo: () => analizarRepo(), quitarepo: () => api('skillDescartar', { token: D.repositorio.ultimo.token }),
+  olvidarepo: async () => { const { token } = repo; if (await api('skillOlvidar', { token })) { repo = null; $('#dlg').close(); avisar('Listo. Si vuelves a pegar el enlace, tu IA lo leerá otra vez.'); } },
   apagar: async (v) => { if (await api('skillEncender', { id: v, activa: false })) { $('#dlg').close(); avisar('Skill apagada. Los agentes ya no la usan.'); } },
   encender: async (v) => { if (await api('skillEncender', { id: v, activa: true })) { $('#dlg').close(); avisar('Skill encendida.'); } }, ver: (v) => verMaterial(v),
   material(v, d, b) {
@@ -1312,14 +1385,11 @@ document.addEventListener('submit', async (e) => {
   else if ('guardaequipo' in d) { equipo = Object.fromEntries(new FormData(f)); localStorage.setItem('panel-equipo', JSON.stringify(equipo)); $('#dlg').close(); pintarMotor(); if (!elegido().listo) instalar(); }
   else if (f.id === 'busca-sk') buscarSkills();
   else if (f.id === 'traer') {
-    const b = $('button', f); b.disabled = true; b.textContent = 'Trayendo…';
-    const r = await api('skillRevisar', { url: $('#s-url').value });
-    b.disabled = false; b.textContent = 'Revisar';
-    if (r) { $('#s-url').value = ''; revisarSkills(r); }
+    if (await traerRepo($('#s-url').value, $('button', f))) f.reset();
   }
   else if ('instalaskills' in d) {
-    const ids = new FormData(f).getAll('ids'); if (!ids.length) return avisar('Elige al menos una skill.');
-    if (await api('skillInstalar', { token: revisando.token, ids })) { revisando = null; $('#dlg').close(); avisar(ids.length === 1 ? 'Skill instalada.' : ids.length + ' skills instaladas.'); }
+    const ids = [...repo.marcadas]; if (!ids.length) return avisar('Elige al menos una skill.');
+    if (await api('skillInstalar', { token: repo.token, ids })) { repo = null; $('#dlg').close(); location.hash = '#skills'; avisar(ids.length === 1 ? 'Skill instalada. Ya la pueden usar tus agentes.' : ids.length + ' skills instaladas. Ya las pueden usar tus agentes.'); }
   }
   else if ('guardaskill' in d) { if (await api('skill', { id: d.guardaskill, ...Object.fromEntries(new FormData(f)) })) { $('#dlg').close(); avisar('Skill guardada.'); } }
   else if (d.guardaviral) { if (await api('viral', { id: d.guardaviral, marca: d.marca, url: D.virales.find((x) => x.id === d.guardaviral && x.marca === d.marca).url, ...Object.fromEntries(new FormData(f)) })) { $('#dlg').close(); avisar('Guardado.'); } }
@@ -1348,7 +1418,9 @@ $('#alta').addEventListener('input', (e) => {
   if (t.dataset.de) $('#m-' + t.dataset.de).value = t.value.toUpperCase();
   else if (/^c\d$/.test(t.name) && /^#[0-9a-f]{6}$/i.test(t.value)) $(`#alta [data-de=${t.name}]`).value = t.value;
 });
+document.addEventListener('toggle', (e) => { if (e.target.dataset?.lee) leerSkillDe(e.target); }, true);
 document.addEventListener('change', async (e) => {
+  if (e.target.name === 'ids' && repo) { repo.tocado = true; repo.marcadas[e.target.checked ? 'add' : 'delete'](e.target.value); return contarRepo(); }
   const sk = e.target.dataset.skde;
   if (sk) {
     const v = e.target.value, quita = (l) => l.filter((x) => x !== sk);
@@ -1374,7 +1446,7 @@ document.addEventListener('change', async (e) => {
   const id = e.target.dataset.estado; if (id && await api('cambiar', { id, estado: e.target.value })) avisar('Estado actualizado.'); });
 document.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.target.closest('.marco')?.classList.add('falla'); }, true);
 // El evento llega tarde: si ya se abrió otro cuadro, no borrarlo.
-$('#dlg').addEventListener('close', () => { if ($('#dlg').open) return; if (revisando) soltarRevision(); $('#dlg').innerHTML = ''; abierta = null; });
+$('#dlg').addEventListener('close', () => { if ($('#dlg').open) return; if (repo) soltarRepo(); $('#dlg').innerHTML = ''; abierta = null; });
 $('#buscar').addEventListener('input', () => { limite = PAGINA; if (vista === 'guia') { detalle = ''; pintarGuia(); } else if (vista === 'virales') pintarVirales(); else if (vista === 'skills') pintarSkills(); else pintarLista(); });
 document.addEventListener('input', (e) => {
   if (e.target.id === 'g-tope') topes[abierta] = e.target.value;
@@ -1418,7 +1490,8 @@ async function cargar() {
     // No redibujar mientras el usuario escribe o sube algo en la vista.
     sucio = subiendo > 0 || !!document.activeElement?.matches('[data-fijo]') && !!document.activeElement.value;
     if (sucio) return;
-    pintar();
+    pintar(); seguirRepo();
+    const u = D.repositorio?.ultimo; if (u?.listo && antes?.repositorio?.ultimo?.token === u.token && !antes.repositorio.ultimo.listo && !$('#dlg[open] #r-dijo')) avisar(`${NOMBRES[u.de]} ya leyó ${u.nombre}: ${sirvenDe(u)}.`);
     const viendo = [...document.querySelectorAll('#dlg video, #dlg audio')].some((v) => !v.paused && !v.ended);
     if (abierta && !viendo && !$('#nota')?.value && !$('#dlg').contains(document.activeElement?.closest('textarea,select,input[type=number]'))) verPeticion(abierta);
     if (copysAbierto && !$('#dlg [name=indicaciones]')?.value && !$('#dlg').contains(document.activeElement?.closest('textarea,input'))) verCopys(copysAbierto.clave, copysAbierto.red, $('#dlg .antes')?.open);
@@ -1434,7 +1507,7 @@ $('#f-formatos').innerHTML = FORMATOS.map((f, i) => {
 $('#atajos').innerHTML = [['crear', 'mas'], ['editar', 'editar'], ['shorts', 'shorts'], ['imagen', 'material']].map(([t, i]) => `<button class="btn" data-pedir="" data-tipo="${t}">${icono(i)}${TIPOS[t]}</button>`).join('') + `<button class="btn" data-tendencias>${icono('virales')}Buscar tendencias</button>`;
 cargar().then(() => { ruta(); medirGasto(); });
 setInterval(() => { if (!document.hidden) { cargar(); medirGasto(); } }, 8000);
-setInterval(() => { if (!document.hidden && vista === 'skills' && (D?.agente.actual?.busca || D?.descubrir?.comprobando)) cargar(); }, 2000); // la búsqueda con IA dura poco
+setInterval(() => { if (!document.hidden && (repo?.va || vista === 'skills' && (D?.agente.actual?.busca || D?.agente.actual?.repo || D?.descubrir?.comprobando))) cargar(); }, 2000); // la búsqueda con IA dura poco
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => D && pintarTema());
 document.addEventListener('visibilitychange', () => { if (!document.hidden) cargar(); });
 }

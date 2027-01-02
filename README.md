@@ -73,8 +73,9 @@ Una skill es una receta que la IA lee antes de trabajar: cómo poner subtítulos
 
 - **Mira cuáles usó.** Cada video enseña las que la IA abrió de verdad.
 - **Elige.** En cada petición marcas cuáles usar y cuáles no.
+- **Pega un repositorio de GitHub.** Tu IA lee las skills que trae y te dice cuáles te sirven para tus videos, y por qué.
 - **Encuentra más.** Búscalas en GitHub y en skills.sh aunque recuerdes el nombre a medias, o deja que las busque la IA. Nada se instala
-  sin que lo revises.
+  sin que lo elijas.
 
 ## Tomas que parecen de estudio
 

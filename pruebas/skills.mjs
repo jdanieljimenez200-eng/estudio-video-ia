@@ -1,9 +1,10 @@
-// Prueba las skills del panel: elegirlas, bloquearlas, saber cuáles abrió cada IA y encontrar nuevas. Sin internet y sin gastar: node pruebas/skills.mjs
+// Prueba las skills del panel: elegirlas, bloquearlas, saber cuáles abrió cada IA, encontrar nuevas y ver cuáles de un repositorio sirven. Sin internet y sin gastar: node pruebas/skills.mjs
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { githubLocal, redDePrueba } from './red.mjs';
 
@@ -123,20 +124,72 @@ try {
     await post('skillsIA', { q: 'ROTA', motor: 'claude' }); u = (await libre()).descubrir; assert.match(u.error, /incompleta/); assert.equal(u.ultima.q, Q);
     assert.equal((await post('skillsIA', { q: 'x', motor: 'opencode' })).codigo, 400); assert.equal((await post('skillsIA', { q: ' ', motor: 'claude' })).codigo, 400);
   });
-  await paso('de un repositorio grande sale primero la buscada, con sus avisos, y se instala solo lo elegido', async () => {
+  const NEGOCIOS = 'https://github.com/uno/negocios', ordenes = () => fs.readFileSync(path.join(T, 'ordenes.jsonl'), 'utf8').trim().split('\n').length;
+  await paso('sabe cuáles hablan de video sin preguntarle a la IA', async () => {
+    const { puntos } = createRequire(import.meta.url)(path.join(T, 'panel/repositorio.js')), si = [['yt-script', 'Write a script from a raw idea'], ['subtitulos', 'Pone subtítulos'], ['thumbnail-maker', ''], ['x', 'Hooks for Reels and TikTok']], no = [['git-hooks', 'Manage git hooks and shell scripts'], ['react-hooks', 'React hooks'], ['tax-report', 'Description of a prescription'], ['db', 'Write migration scripts']];
+    for (const [a, b] of si) assert.ok(puntos(a, b) >= 2, a); for (const [a, b] of no) assert.ok(puntos(a, b) < 2, a);
+  });
+  await paso('de un repositorio grande se ven todas: primero la buscada, con sus avisos, y luego las de video', async () => {
     for (const url of ['https://gitlab.com/uno/negocios', 'http://github.com/uno/negocios', 'https://github.com/uno/negocios/tree/main/..%2f..', 'https://github.com/uno/negocios/tree/--orphan/x', '--upload-pack=x']) assert.equal((await post('skillRevisar', { url })).codigo, 400, url);
-    const r = await post('skillRevisar', { url: 'https://github.com/uno/negocios', quiero: 'youtube-retention-pass' }); assert.equal(r.codigo, 200); assert.equal(r.total, 72); assert.equal(r.skills.length, 60);
-    const [s] = r.skills; assert.equal(s.id, 'youtube-retention-pass'); assert.ok(s.avisos.some((x) => /1 programa/.test(x)) && s.avisos.some((x) => /sin preguntar: Bash/.test(x)));
+    let r = await post('skillRevisar', { url: NEGOCIOS, quiero: 'tarea-9' }); assert.equal(r.codigo, 200); assert.deepEqual([r.total, r.skills.length, r.analisis], [72, 72, null]); assert.deepEqual(r.skills.slice(0, 2).map((s) => s.id), ['tarea-9', 'youtube-retention-pass']);
+    const s = r.skills[1]; assert.ok(s.avisos.some((x) => /1 programa/.test(x)) && s.avisos.some((x) => /sin preguntar: Bash/.test(x))); assert.deepEqual([s.parece, r.skills[0].parece], [true, false]);
+    assert.ok(!JSON.stringify(r).includes('Read the script first')); const x = await post('skillTexto', { token: r.token, id: s.id }); assert.match(x.texto, /Read the script first/); assert.deepEqual(x.archivos, ['SKILL.md', 'scripts/curva.py']); // las instrucciones se piden aparte
+    assert.deepEqual((await estado()).repositorio, { ultimo: { token: r.token, nombre: 'uno/negocios', enlace: NEGOCIOS, total: 72, listo: false, error: '' }, vistos: [] }); await post('skillDescartar', { token: r.token }); assert.equal((await estado()).repositorio.ultimo, null);
+    for (const a of ['skillTexto', 'skillRevision', 'skillInstalar', 'skillAnalizar', 'skillOlvidar']) assert.equal((await post(a, { token: r.token, id: 'x', ids: ['x'], motor: 'claude' })).codigo, 404, a);
+  });
+  await paso('ve las que van dentro de otra, dice qué piden y avisa de lo raro', async () => {
+    const r = await post('skillRevisar', { url: 'uno/raras' }), s = Object.fromEntries(r.skills.map((x) => [x.id, x])); assert.deepEqual(Object.keys(s).sort(), ['baja', 'oculta', 'paquete', 'peticiones', 'subtitulos-pro']);
+    assert.equal(s.paquete.trae, 1); assert.deepEqual(s['subtitulos-pro'].pide, ['ElevenLabs']); assert.match(s.baja.avisos.join(), /descargar un programa de internet/); assert.match(s.oculta.avisos.join(), /texto escondido/); assert.match(s.peticiones.impide, /comando del estudio/); assert.equal(s.peticiones.ya, false);
+    assert.equal((await post('skillRevisar', { url: 'uno/vacio' })).codigo, 404); await post('skillDescartar', { token: r.token });
+  });
+  // Trae un programa que Git ejecuta solo al descargar si se le deja. Primero se ve saltar la trampa; luego, que con el panel no salta.
+  if (process.platform !== 'win32') await paso('descargar un repositorio no ejecuta nada de lo que trae', async () => {
+    const trampa = path.join(github.dir, 'se-ejecuto'), salta = () => fs.existsSync(trampa); fs.rmSync(trampa, { force: true });
+    const g = spawnSync('git', ['-c', 'core.hooksPath=NUL', 'clone', '-q', '--depth', '1', 'file://' + path.join(github.dir, 'uno/raras'), path.join(github.dir, 'clon')], { encoding: 'utf8' }); assert.equal(g.status, 0, g.stderr); assert.ok(salta(), 'la trampa no funciona, así que no prueba nada'); fs.rmSync(trampa);
+    const r = await post('skillRevisar', { url: 'uno/raras' }); assert.equal(r.total, 5); assert.ok(!salta(), 'el repositorio ejecutó algo'); await post('skillDescartar', { token: r.token });
+  });
+  const ciega = { // al leer un repositorio ajeno no puede abrir, escribir, ejecutar ni salir a internet
+    claude: (o) => o.args[o.args.indexOf('--tools') + 1] === '' && ['--strict-mcp-config', '--disable-slash-commands'].every((x) => o.args.includes(x)),
+    codex: (o) => o.args.includes('read-only') && o.args.includes('web_search="disabled"'),
+    antigravity: (o) => { const d = JSON.parse(o.args[o.args.indexOf('--settings') + 1]).permissions.deny; return ['command(*)', 'write_file(*)', 'read_file(*)', 'read_url(*)'].every((x) => d.includes(x)); },
+    opencode: (o) => Object.values(JSON.parse(o.permisos).permission).every((x) => x === 'deny'),
+  };
+  for (const ia of IAS) await paso(`${ia}: lee el repositorio a ciegas y dice cuáles sirven; lo que se inventa no cuenta`, async () => {
+    const r = await post('skillRevisar', { url: NEGOCIOS }); assert.equal((await post('skillAnalizar', { token: r.token, motor: ia, modelos })).codigo, 200);
+    const s = await libre(), o = orden(), dicho = o.args.find((x) => /^Repositorio: uno/m.test(x)); assert.equal(o.ia, ia); assert.ok(ciega[ia](o)); assert.ok(!path.resolve(o.desde).startsWith(T)); assert.deepEqual(o.aqui, []);
+    assert.ok(dicho.length + 2 * dicho.split('"').length < 31000, 'no cabe en una orden de Windows'); assert.match(dicho, /reel \(\d+\)/); assert.ok(!/demo|Gancho en dos/.test(dicho.replace(/^- gancho-en.*$/m, '')), 'no salen marcas ni videos');
+    const [antes, dentro, despues] = dicho.split(/=== \w+ ===/); assert.match(dentro, /### youtube-retention-pass/); assert.match(dentro, /Read the script first/); assert.ok(!antes.includes('Read the script first') && !despues.includes('tarea-')); for (let i = 1; i <= 70; i++) assert.match(dentro, new RegExp(`\\btarea-${i}\\b`));
+    assert.deepEqual(s.repositorio, { ultimo: { token: r.token, nombre: 'uno/negocios', enlace: NEGOCIOS, total: 72, listo: true, si: 1, quiza: 1, de: ia, error: '' }, vistos: [{ nombre: 'uno/negocios', enlace: NEGOCIOS, total: 72, si: 1, quiza: 1 }] });
+    const a = (await post('skillRevision', { token: r.token })).analisis; assert.equal(a.respuesta, 'Te sirven las de YouTube.'); assert.deepEqual(a.skills.map((x) => [x.id, x.sirve, x.cuando]), [['youtube-retention-pass', 'si', 'guion'], ['con-programa', 'quiza', ''], ['tarea-1', 'no', 'guion']]); assert.deepEqual([a.de, a.demas], [ia, 'De negocios']);
+  });
+  await paso('lo que dijo se recuerda: el mismo enlace no vuelve a gastar, hasta que el repositorio cambie', async () => {
+    const n = ordenes(); let r = await post('skillRevisar', { url: 'uno/negocios' }); assert.equal(r.analisis.de, 'opencode'); assert.equal(ordenes(), n); assert.equal(Object.keys(lee('panel/registros/repositorios.json')).join(), 'uno/negocios');
+    github.cambiar('uno/negocios'); r = await post('skillRevisar', { url: 'uno/negocios' }); assert.equal(r.analisis, null);
+    await post('skillOlvidar', { token: r.token }); assert.deepEqual((await estado()).repositorio.vistos, []); assert.deepEqual(lee('panel/registros/repositorios.json'), {});
+  });
+  await paso('solo analiza uno a la vez, se puede detener y una respuesta rota lo dice', async () => {
+    const r = await post('skillRevisar', { url: 'uno/lento' }), x = { token: r.token, motor: 'claude' }; assert.equal((await post('skillAnalizar', x)).codigo, 200); await W(700); assert.equal((await estado()).agente.actual.repo, r.token); assert.equal((await post('skillAnalizar', x)).codigo, 409);
+    for (const url of ['uno/raras', 'uno/roto', 'uno/lista']) await post('skillRevisar', { url }); { const { token, listo } = (await estado()).repositorio.ultimo; assert.deepEqual([token, listo], [r.token, false]); } assert.equal((await post('skillRevision', { token: r.token })).codigo, 200); // el que se está leyendo no se borra
+    await post('detener', { id: 'skills:repo' }); await libre(); const u = await post('skillRevision', { token: r.token }); assert.deepEqual([u.error, u.analisis], ['', null]);
+    const y = await post('skillRevisar', { url: 'uno/roto' }); await post('skillAnalizar', { token: y.token, motor: 'claude' }); assert.match((await libre()).repositorio.ultimo.error, /incompleta/); assert.match((await post('skillRevision', { token: y.token })).error, /incompleta/);
+    assert.equal((await post('skillAnalizar', { token: y.token, motor: 'opencode' })).codigo, 400); assert.equal((await post('skillAnalizar', { token: y.token, motor: 'otra' })).codigo, 400);
+    await post('skillRevisar', { url: 'uno/negocios' }); await post('skillRevisar', { url: 'uno/raras' }); assert.equal((await post('skillRevision', { token: r.token })).codigo, 404); // guarda los tres últimos
+  });
+  await paso('si es una lista de enlaces, dice cuáles abrir y solo valen los que están en ella', async () => {
+    const r = await post('skillRevisar', { url: 'uno/lista' }); assert.deepEqual([r.total, r.enlaces], [0, 9]); await post('skillAnalizar', { token: r.token, motor: 'claude' }); const s = await libre(); assert.match(orden().args.join(' '), /No trae skills[^]*Las mejores que encontré/);
+    assert.deepEqual((await post('skillRevision', { token: r.token })).analisis.skills.map((x) => x.url), ['https://github.com/alguien/cosa-7', 'https://github.com/alguien/cosa-1']); assert.deepEqual([s.repositorio.ultimo.si, s.repositorio.ultimo.total], [2, 0]);
+  });
+  await paso('se instala solo lo elegido y queda con su nombre en español', async () => {
+    const r = await post('skillRevisar', { url: 'uno/negocios' }); await post('skillAnalizar', { token: r.token, motor: 'claude' }); await libre();
     assert.deepEqual((await post('skillInstalar', { token: r.token, ids: ['youtube-retention-pass', 'otra'] })).ids, ['youtube-retention-pass']);
     for (const c of ['.claude', '.agents']) { assert.ok(hay(c + '/skills/youtube-retention-pass/scripts/curva.py')); assert.ok(!hay(c + '/skills/tarea-1')); }
-    const x = skill(await estado(), 'youtube-retention-pass'); assert.equal(x.panel.url, 'https://github.com/uno/negocios'); assert.equal(x.panel.origen, 'github'); assert.equal((await post('skillInstalar', { token: r.token, ids: ['tarea-1'] })).codigo, 404);
+    const x = skill(await estado(), 'youtube-retention-pass'); assert.deepEqual([x.panel.url, x.panel.origen, x.nombre, x.para], [NEGOCIOS, 'github', 'Título de youtube-retention-pass', 'Para youtube-retention-pass']); assert.equal((await post('skillInstalar', { token: r.token, ids: ['tarea-1'] })).codigo, 404);
+    await post('skillEncender', { id: 'youtube-retention-pass', activa: false }); assert.equal(skill(await estado(), 'youtube-retention-pass').nombre, 'Título de youtube-retention-pass'); await post('skillEncender', { id: 'youtube-retention-pass', activa: true });
   });
   await paso('no deja instalar lo que trae programas compilados ni lo que ya se tiene', async () => {
-    const r = await post('skillRevisar', { url: 'https://github.com/uno/negocios/tree/main/marketing' }); assert.deepEqual(r.skills.map((s) => s.id).sort(), ['con-programa', 'youtube-retention-pass']);
-    const por = Object.fromEntries(r.skills.map((s) => [s.id, s.impide])); assert.match(por['con-programa'], /programas compilados/);
-    assert.equal((await post('skillInstalar', { token: r.token, ids: ['con-programa'] })).codigo, 400); assert.ok(!hay('.claude/skills/con-programa'));
-    assert.equal((await post('skillDescartar', { token: r.token })).codigo, 200);
-    const otra = await post('skillRevisar', { url: 'uno/negocios', quiero: 'youtube-retention-pass' }); assert.match(otra.skills[0].impide, /Ya tienes/); await post('skillDescartar', { token: otra.token });
+    const r = await post('skillRevisar', { url: NEGOCIOS + '/tree/main/marketing' }); assert.equal((await estado()).repositorio.ultimo.enlace, NEGOCIOS + '/tree/main/marketing'); assert.deepEqual(r.skills.map((s) => s.id).sort(), ['con-programa', 'youtube-retention-pass']);
+    const por = Object.fromEntries(r.skills.map((s) => [s.id, s])); assert.match(por['con-programa'].impide, /programas compilados/); assert.match(por['youtube-retention-pass'].impide, /Ya tienes/); assert.equal(por['youtube-retention-pass'].ya, true);
+    for (const id of ['con-programa', 'youtube-retention-pass']) assert.notEqual((await post('skillInstalar', { token: r.token, ids: [id] })).codigo, 200); assert.ok(!hay('.claude/skills/con-programa')); assert.equal((await post('skillDescartar', { token: r.token })).codigo, 200);
   });
   console.log('Skills: todo bien en ' + process.platform);
 } catch (e) { mal = 1; console.error(e, '\n--- panel ---\n' + registro.slice(-2000)); }

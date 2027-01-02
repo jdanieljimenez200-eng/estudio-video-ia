@@ -20,6 +20,8 @@ Cómo pasarte a una versión nueva sin perder nada: [Actualizar](INSTRUCCIONES.m
 
 Ya viene en **Descargar gratis**, aunque todavía no tiene número de versión.
 
+- **Pega un repositorio de GitHub y tu IA te dice qué skills te sirven.** Lee las que trae, las compara con las que ya tienes y te explica en
+  español cuáles ayudan a tus videos y cuáles no. Uno de prueba traía 229 y recomendó una. Nada se instala sin que lo elijas.
 - **Videos en menos tiempo.** La prueba de un video de 70 segundos con clips bajó de 12 minutos o más a menos de 5. Un final de 90 segundos
   que iba para una hora salió en 22 minutos. Son medidas de una laptop con 16 GB de memoria: en la tuya pueden cambiar.
 - **Te avisa si algo del diseño frena el cálculo,** y en qué archivo está.
@@ -33,6 +35,8 @@ Ya viene en **Descargar gratis**, aunque todavía no tiene número de versión.
 - **Créditos sin sorpresas.** Lo que Flow tarda en devolver cuenta como gastado, y un clip que ya se pagó no se vuelve a pedir.
 - **La voz de Google llega con el segundo de cada palabra,** así que el video se arma antes.
 - **El panel se pone al día solo** cuando cambian sus archivos y no hay nada en marcha. Antes comprueba que la versión nueva arranca.
+- **Corregido en Mac y Linux.** Un repositorio de skills hecho con malas intenciones podía ejecutar un programa al revisarlo, antes de que
+  aprobaras nada. En Windows no pasaba. Si usas la 1.1.0 en Mac o Linux, descarga esta.
 
 ## 1.1.0 · diciembre de 2026
 

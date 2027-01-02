@@ -183,3 +183,4 @@ Cuando el usuario corrija algo que aplica a futuro ("más grande", "sin rebotes"
 - `/copys` — escribe los copys con hashtags de una entrega; lo lanza el panel, que guarda el resultado.
 - `/virales [marca] [tema]` — investiga tendencias y las guarda en la sección Virales del panel.
 - `/skills-virales [nombre o tema]` — busca skills de otras personas que estén funcionando; la lanza el panel en Skills → Descubrir.
+- `/skills-repositorio` — dice qué skills de un repositorio de GitHub le sirven al estudio; también la lanza el panel, que le pasa lo que trae.

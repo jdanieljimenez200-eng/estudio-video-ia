@@ -11,7 +11,7 @@ lectura, tampoco con comandos de terminal).
 ## Equivalencias
 | En `CLAUDE.md` dice | Tú haces |
 |---|---|
-| Comando `/crear`, `/editar`, `/shorts`, `/marcas`, `/nueva-marca`, `/peticiones`, `/virales`, `/skills-virales` | Abre `.claude/commands/[comando].md` y síguelo. Lo que el usuario escriba después del comando son sus `$ARGUMENTS`. |
+| Comando `/crear`, `/editar`, `/shorts`, `/marcas`, `/nueva-marca`, `/peticiones`, `/virales`, `/skills-virales`, `/skills-repositorio` | Abre `.claude/commands/[comando].md` y síguelo. Lo que el usuario escriba después del comando son sus `$ARGUMENTS`. |
 | Carga la skill `X` | Lee `.claude/skills/X/SKILL.md` (o `.agents/skills/X/SKILL.md`) completo y sigue sus enlaces. Para cualquier video empieza por `hyperframes`. No abras las que vengan en `sin-skills` ni las de `skills-apagadas/estudio.json`. |
 | Herramientas propias de Claude Code | Usa la equivalente que tengas. Si no existe, dilo; no la simules. |
 
