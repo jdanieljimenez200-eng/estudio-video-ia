@@ -128,10 +128,10 @@ acaban los créditos. Lo eliges en cada video, en “Quién hace los clips”; s
 
 - **Cuesta dinero, no créditos:** 8 centavos de dólar por segundo según [su lista de precios](https://dev.meta.ai/docs/pricing-rate-limits) de enero
   de 2027. Cuatro clips de 8 segundos son US$2.56, sin contar impuestos. Si el precio cambia, manda el de Meta.
-- **El máximo lo pones tú, en cada video.** El estudio descuenta cada clip antes de pedirlo y se detiene al llegar. Meta no dice si cobra los que
-  fallan o rechaza, así que también los cuenta.
-- **Si algo se corta,** los clips ya pedidos se recogen después sin pagarlos otra vez. Si el corte llega justo al pedir uno, el estudio lo cuenta como
-  gastado y te avisa para que mires en la página de Meta.
+- **El máximo lo pones tú, en cada video.** El estudio descuenta cada clip antes de pedirlo y se detiene al llegar. Meta no dice si cobra un
+  clip que empezó y falló, así que también lo cuenta. Si no lo acepta desde el principio, no.
+- **Si algo se corta,** los clips ya pedidos se recogen después sin pagarlos otra vez. Si el corte llega justo al pedir uno y no logra saber si
+  entró, lo cuenta como gastado y te avisa para que mires en la página de Meta.
 - **Salen en 720p.** Un video 4:5 se pide en 3:4 y se recorta un poco.
 
 ## Elegir la IA
@@ -176,7 +176,7 @@ varias y puedes añadir más.
 - **Encontrar más.** Ahí mismo, “Buscar” mira en GitHub y en [skills.sh](https://skills.sh) al momento, aunque recuerdes el nombre a medias.
   “Que la busque la IA” tarda cerca de un minuto, gasta un poco de tu plan y te explica cada una en español.
 
-Las que no quieres quedan bloqueadas en Claude, Antigravity y OpenCode. Con Codex, casi todas las que trae el estudio solo se
+Las que no quieres quedan bloqueadas en Claude, Antigravity, OpenCode y Muse. Con Codex, casi todas las que trae el estudio solo se
 le pide que no las abra; si lo hace, lo verás en el video.
 
 Antes de instalar puedes leer las instrucciones de cada una, ver sus archivos y los avisos: si trae programas, si usa la clave de otro servicio
