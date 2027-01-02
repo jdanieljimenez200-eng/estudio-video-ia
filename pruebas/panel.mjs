@@ -63,7 +63,7 @@ try {
   for (let i = 0; ; i++) { try { await estado(); break; } catch (e) { if (i > 40) throw e; await W(250); } }
   await paso('arranca vacío y lee los modelos de OpenCode', async () => {
     await W(1200);
-    const s = await estado(); assert.deepEqual(s.marcas, []); assert.deepEqual(conAviso(s), ['sonnet', 'opus']); assert.deepEqual(s.agente.motores.map((m) => m.id), ['claude', 'codex', 'antigravity', 'opencode']);
+    const s = await estado(); assert.deepEqual(s.marcas, []); assert.deepEqual(conAviso(s), ['sonnet', 'opus']); assert.deepEqual(s.agente.motores.map((m) => m.id), ['claude', 'codex', 'antigravity', 'opencode', 'muse']);
     assert.deepEqual(s.agente.motores[3].modelos.map((m) => m.id), ['demo/modelo-uno', 'ollama/local:7b']);
   });
   await paso('en Borradores no salen los cuadros sueltos ni otro trabajo interno', async () => {
@@ -79,7 +79,7 @@ try {
     assert.equal((await post('marca', { nombre: 'Demo', c1: '#112233' })).codigo, 200);
     assert.equal((await post('marca', { nombre: 'Demo' })).codigo, 409);
   });
-  for (const ia of ['claude', 'codex', 'antigravity', 'opencode']) await paso('trabaja con ' + ia, async () => {
+  for (const ia of ['claude', 'codex', 'antigravity', 'opencode', 'muse']) await paso('trabaja con ' + ia, async () => {
     const id = await pedir('Video ' + ia); assert.equal((await post('empezar', { id, motor: ia, modelos })).codigo, 200);
     const x = de(await libre(), id); assert.equal(x.estado, 'por-aprobar'); assert.equal(x.notas.at(-1).de, ia);
   });

@@ -112,6 +112,28 @@ El estudio los genera solo: tú conectas tu cuenta una vez, pones un máximo de 
 
 El estudio trabaja como un programa y no lo disimula. Google puede cambiar sus páginas o limitar las cuentas que se manejan así.
 
+### Los clips con Muse
+
+[Muse Video](https://dev.meta.ai/docs/muse-video) es el generador de Meta. Hace los mismos clips y sirve sobre todo cuando Google pide parar o se te
+acaban los créditos. Lo eliges en cada video, en “Quién hace los clips”; si no lo tocas, los hace Google Flow.
+
+> **Es nuevo y todavía no se ha probado con una cuenta real,** solo con un simulador que imita las respuestas de Meta. Empieza con un solo clip: pon
+> US$0.64 de máximo y el estudio se detendrá después de uno de 8 segundos. ¿Lo probaste?
+> [Cuéntanos cómo te fue](https://github.com/jdanieljimenez200-eng/estudio-video-ia/issues/new).
+
+1. Entra en [la página de Meta para programadores](https://dev.meta.ai/) con tu cuenta y pon ahí tu forma de pago. No funciona en todos los
+   países: mira [su lista](https://dev.meta.ai/help/accounts-and-login/supported-countries).
+2. En **API keys**, pulsa **Create API key** y copia la clave.
+3. En el panel, elige **Muse** en “Quién hace los clips”, pulsa **Conectar Muse** y pégala. Comprobarla no cuesta nada.
+
+- **Cuesta dinero, no créditos:** 8 centavos de dólar por segundo según [su lista de precios](https://dev.meta.ai/docs/pricing-rate-limits) de enero
+  de 2027. Cuatro clips de 8 segundos son US$2.56, sin contar impuestos. Si el precio cambia, manda el de Meta.
+- **El máximo lo pones tú, en cada video.** El estudio descuenta cada clip antes de pedirlo y se detiene al llegar. Meta no dice si cobra los que
+  fallan o rechaza, así que también los cuenta.
+- **Si algo se corta,** los clips ya pedidos se recogen después sin pagarlos otra vez. Si el corte llega justo al pedir uno, el estudio lo cuenta como
+  gastado y te avisa para que mires en la página de Meta.
+- **Salen en 720p.** Un video 4:5 se pide en 3:4 y se recorta un poco.
+
 ## Elegir la IA
 
 | IA | Qué necesitas | Ten en cuenta |
@@ -120,6 +142,7 @@ El estudio trabaja como un programa y no lo disimula. Google puede cambiar sus p
 | Antigravity | Cuenta de Google con Antigravity CLI | Rápida para diseñar |
 | Codex | Cuenta de ChatGPT con acceso a Codex | Todavía sin probar con una cuenta real |
 | OpenCode | Cualquier proveedor: OpenRouter, DeepSeek, Ollama, LM Studio… | Tú eliges el modelo; el panel no sugiere ninguno |
+| Muse | [Muse Code](https://dev.meta.ai/docs/muse-code), de Meta, con su propia suscripción. Es aparte de la clave de los clips | Nueva y todavía sin probar con una cuenta real. Las skills de otras personas las busca y las revisa otra de tus IAs |
 
 También puedes trabajar **en equipo**: una escribe el guion, otra diseña y otra revisa.
 
@@ -166,6 +189,8 @@ o si manda descargar algo. **Una skill de otra persona le da órdenes a la IA en
   de tu proveedor.
 - **La voz:** HeyGen da pocos segundos gratis al mes. Hay opciones gratuitas en la Guía del panel; revisa si permiten uso comercial.
 - **Google Flow** gasta créditos de tu cuenta de Google. El panel te enseña el costo y no pasa del máximo que pongas.
+- **Muse** cobra en dólares, solo si lo eliges: cada segundo de clip, y aparte la suscripción si además la usas como IA. El panel te enseña el
+  costo de los clips y no pasa del máximo que pongas.
 
 ## Tus archivos y tu privacidad
 
@@ -173,10 +198,13 @@ o si manda descargar algo. **Una skill de otra persona le da órdenes a la IA en
 - El panel solo se abre en tu computadora, en `http://localhost:4400`. Nadie más en tu red puede entrar.
 - La IA que elijas recibe los textos, imágenes y datos que necesita para trabajar. **Los modelos gratuitos de OpenCode pueden guardar lo que
   envías para mejorar el modelo:** no los uses con datos privados de tus clientes.
+- Si eliges Muse para los clips, Meta recibe sus textos e imágenes y [guarda 30 días](https://dev.meta.ai/help/policies-and-privacy/zero-data-retention)
+  cada video terminado. Como IA, trae encendido un modo con el que Meta puede entrenar con lo que le envías, *Contributor mode*: el estudio lo apaga
+  cada vez que la usa, pero si abres Muse por tu cuenta te toca apagarlo a ti.
 - El buscador de skills envía a skills.sh y a GitHub solo las palabras que escribes.
 - Para analizar un repositorio, la IA recibe los textos de sus skills, la lista de las tuyas y qué tipos de video haces. No le llega nada de tus
   marcas, y mientras lee no puede cambiar archivos ni salir a internet.
-- El panel no ve tus contraseñas. Si conectas Google, la sesión de esa ventana y la clave de voz se quedan en la carpeta `.navegador`, en tu
+- El panel no ve tus contraseñas. Si conectas Google o Muse, la sesión de esa ventana y las claves se quedan en la carpeta `.navegador`, en tu
   computadora: está excluida de Git y las IAs tienen prohibido abrirla.
 - Los agentes trabajan sin preguntarte cada comando y pueden usar la terminal. Usa el estudio en una carpeta propia, con proyectos en los que confíes.
 - `entrada/` está protegida: las herramientas de edición de los agentes no pueden cambiarla. Un comando de terminal sí podría hacerlo en
@@ -191,7 +219,7 @@ proyecto.
 2. Descarga la versión nueva y descomprímela en **otra** carpeta.
 3. Copia a la nueva tus carpetas `marcas`, `entrada`, `salida`, `borradores`, `proyectos`, `peticiones`, `virales` y `material-externo`.
    Si añadiste skills desde el panel, copia también `.agents/skills`, `.claude/skills` y `skills-apagadas`. Con `.navegador` conservas la
-   conexión con Google y con `.blender` te ahorras descargar Blender otra vez.
+   conexión con Google y Muse, y con `.blender` te ahorras descargar Blender otra vez.
 4. Ejecuta el instalador en la carpeta nueva. Cuando compruebes que todo está, puedes borrar la anterior.
 
 ## Desinstalar
@@ -214,6 +242,7 @@ Empieza por **Guía → Si algo falla → Revisar mi equipo**: te dice qué falt
 | “Falta un paso” junto a la IA | Pulsa “Activarlo” y sigue los comandos |
 | La petición dice “No pude terminar” | Lee el motivo en la nota y pulsa “Continuar”. Si se repite, prueba otra IA u otro modelo |
 | Un modelo de OpenCode se queda a medias | Elige uno más potente |
+| “Meta no pudo cobrar” al hacer clips con Muse | Revisa tu saldo y tu forma de pago en [su página](https://dev.meta.ai/) y pulsa “Generar y seguir” |
 | El render falla por memoria | Cierra otros programas, sobre todo el navegador |
 | En Linux no arranca el navegador de los videos | Instala las librerías de Chromium de tu distribución |
 

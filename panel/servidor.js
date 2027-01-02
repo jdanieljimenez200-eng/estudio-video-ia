@@ -1,7 +1,7 @@
 // Panel local del estudio. Sin dependencias: node panel/servidor.js [--abrir]
 // El panel escribe en peticiones/, virales/, material-externo/ y panel/{cache,registros}/; en marcas/ solo al dar
 // de alta una marca, completar su ficha o subirle archivos (nunca sobrescribe). Las skills se manejan en skills.js, se buscan en descubrir.js y se traen de GitHub con repositorio.js. entrada/ solo se lee. "Empezar ya" arranca
-// Claude Code, Codex, Antigravity u OpenCode sobre el proyecto (ver MOTORES). Lo propio de cada sistema está en sistema.js.
+// Claude Code, Codex, Antigravity, OpenCode o Muse Code sobre el proyecto (ver MOTORES). Lo propio de cada sistema está en sistema.js.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -10,6 +10,7 @@ const crypto = require('crypto');
 const { spawn } = require('child_process');
 const sistema = require('./sistema');
 const { enPath, deNpm } = sistema;
+const guardia = require('./guardia'), { dolares } = require('./muse');
 
 const RAIZ = path.resolve(__dirname, '..');
 const PUERTO = Number(process.env.PORT) || 4400;
@@ -256,7 +257,7 @@ function estado() {
     borradores: leerBorradores(slugs),
     virales: leerVirales(slugs),
     material: material.sort((a, b) => b.fecha - a.fecha),
-    peticiones: leerPeticiones().map((p) => ({ ...p, medios: mediosDe(p), enlaces: enlaces.de(p), rechazados: google.rechazados(p) })),
+    peticiones: leerPeticiones().map((p) => ({ ...p, medios: mediosDe(p), enlaces: enlaces.de(p), rechazados: google.rechazados(p), enMuse: google.enMuse(p) })),
     skills: skills.listar(), descubrir: descubrir.estado(), repositorio: repositorio.estado(),
     agente: { sistema: sistema.NOMBRE, google: google.estado(), blender: !!sistema.blender(), chrome: hayChrome(), navegadores: sistema.navegadores(), motores: verMotores(), actual: actual && { id: actual.id, motor: actual.motor, fase: actual.fase, clip: actual.clip, copys: actual.copys, busca: actual.busca, repo: actual.repo, modelo: actual.modelo, skills: actual.rastro ? [...actual.rastro.usadas.keys()] : [], actividad: actual.actividad, atencion: !!actual.atencion }, cola: cola.map(({ id, motor, clip, material, repo }) => ({ id, motor, clip, material, repo })), fallosCopys: Object.fromEntries(fallosCopys) },
   };
@@ -421,7 +422,7 @@ function archivoPeticion(id) {
 // ---------- agentes: una petición a la vez, las demás esperan en cola ----------
 // Cada motor sabe encontrarse, armar sus argumentos y traducir su salida JSON.
 // Todos corren con revisión automática de permisos (nunca sin controles), con entrada/ bloqueada y sin acceso a la sesión de Google (.navegador/):
-// Claude por .claude/settings.json; Antigravity y Codex por los ajustes que se pasan aquí.
+// Claude por .claude/settings.json; Antigravity y Codex por los ajustes que se pasan aquí; Muse por guardia.js.
 let actual = null;
 let cola = [];
 const una = (t) => String(t || '').trim().replace(/\s+/g, ' ').slice(0, 180);
@@ -510,7 +511,31 @@ const MOTORES = {
       return ev.type === 'step_start' ? 'Pensando…' : '';
     },
   },
+  // Muse Code, de Meta. No trae cómo bloquear carpetas: eso lo hace guardia.js, que se deja puesto justo antes de lanzarlo.
+  muse: {
+    nombre: 'Muse',
+    buscar: () => sistema.deMuse(),
+    args: (id, fase, s) => argsMuse('trabaja', encargo(id, fase, s), s.evitar),
+    // Con una clave de Meta a la vista cobraría cada uso aparte, en vez de gastar de la suscripción.
+    env: (tarea) => ({ META_API_KEY: undefined, MODEL_API_KEY: undefined, ...(tarea === 'copys' ? { MUSE_ENABLE_WEB_TOOLS: '0' } : {}) }),
+    fuera: false, // puede leer todo el disco, así que no se le dan textos de desconocidos (buscar skills, analizar un repositorio)
+    leer(ev, t) {
+      if (t.suelto) return '';
+      const p = ev.payload || {}, tipo = String(ev.payload_type || ev.kind || '').replace(/_/g, '.'), fin = ev.terminal ? ev : p;
+      if (/^run\.terminal/.test(tipo)) t.final = { texto: fin.text || fin.reason || t.ultimo, error: fin.terminal !== 'completed' };
+      if (tipo === 'run.output.delta') { t.ultimo += p.text || ''; return una(t.ultimo.slice(-180)); }
+      if (!/tool/.test(tipo + (p.event?.operation || ''))) return '';
+      const visto = guardia.revisado(), q = visto?.tool_input || {};
+      // Usó una herramienta sin pasar por el candado: no se sigue.
+      if (!visto && tipo === 'tool.result') { t.suelto = true; t.final = { texto: 'Lo detuve: Muse no está avisando antes de usar cada herramienta, y así el panel no puede cuidar tus videos originales ni tu sesión de Google. Actualiza Muse Code y prueba otra vez, o elige otra IA.', error: true }; sistema.detener(t.hijo); return ''; }
+      t.ultimo = ''; // lo que diga después es otro mensaje
+      return visto ? una(q.command ? haciendo(q.command) : [MUSE_HACE[visto.tool_name] || 'Usando ' + visto.tool_name, archivoDe(q.path)].filter(Boolean).join(' ')) : '';
+    },
+  },
 };
+// El encargo va en un archivo: en Windows, Muse se abre con un programa de PowerShell que rompería las comillas.
+const argsMuse = (modo, pide, sin = []) => ['exec', '--json', '--trust-workspace', '--contributor-mode', 'off', '--approval-mode', 'on-request', '--approval-judge', 'on', '--sandbox-network', 'proxy-only', '--prompt-file', guardia.pon(modo, pide, sin)];
+const MUSE_HACE = { read_file: 'Leyendo', write_file: 'Escribiendo', edit_file: 'Editando', grep: 'Buscando', web_search: 'Buscando en internet', web_fetch: 'Leyendo una página web', skill: 'Consultando guías' };
 const OC_HACE = { read: 'Leyendo', edit: 'Editando', write: 'Escribiendo', apply_patch: 'Editando archivos', glob: 'Buscando archivos', grep: 'Buscando', bash: 'Ejecutando', webfetch: 'Leyendo una página web', websearch: 'Buscando en internet', skill: 'Consultando guías', task: 'Repartiendo el trabajo', todowrite: 'Organizando los pasos' };
 // Gana la última regla que coincide. Van las dos formas porque, fuera de un repositorio, OpenCode mide las rutas desde la raíz del disco.
 // Un comando de terminal, dicho para quien no programa.
@@ -541,7 +566,7 @@ const VACIA = path.join(__dirname, 'cache', 'vacia');
 fs.mkdirSync(VACIA, { recursive: true });
 const consumo = require('./consumo')({ programa, entorno, cwd: VACIA });
 const modelos = require('./modelos')({ programa, entorno, cwd: VACIA, archivo: path.join(REGISTROS, 'modelos.json') });
-const verMotores = () => Object.entries(MOTORES).map(([id, m]) => { const cmd = programa(id); return { id, nombre: m.nombre, instalado: !!cmd, listo: !!cmd && haySesion(id, cmd), modelos: modelos.de(id) }; });
+const verMotores = () => Object.entries(MOTORES).map(([id, m]) => { const cmd = programa(id); return { id, nombre: m.nombre, fuera: m.fuera !== false, instalado: !!cmd, listo: !!cmd && haySesion(id, cmd), modelos: modelos.de(id) }; });
 
 function anotar(id, de, txt) {
   try {
@@ -707,31 +732,36 @@ function cerrarClip(tarea, salida) {
 // Una sola autorización: el panel los hace en orden, guarda cada archivo en cuanto llega y, con todo listo, el video sigue solo.
 function hacerMaterial(id) {
   const cambia = (f) => { const p = JSON.parse(leer(archivoPeticion(id))); f(p, p.google ||= {}); p.actualizada = ahora(); guardar(id, p); return p; };
-  const p0 = JSON.parse(leer(archivoPeticion(id))), e = google.encargo(id, p0), habia = p0.google?.queda || 0;
+  const p0 = JSON.parse(leer(archivoPeticion(id))), e = google.encargo(id, p0);
+  // Los créditos de Flow y el dinero de Muse se llevan por separado, aunque un video use los dos.
+  const muse = e.con === 'muse', cuentas = (p) => (muse ? (p.muse ||= {}) : (p.google ||= {})), habia = cuentas(p0).queda || 0;
   if (!e.cosas.length) {
     const q = cambia((p) => { if (p.estado === 'en-proceso' && google.pendientes(p).length) p.estado = 'falta-material'; });
     if (q.estado === 'en-proceso' && q.google.sigue) cola.unshift({ id, ...q.google.sigue }); // mientras esperaba, el usuario subió lo que faltaba
     return siguiente();
   }
   const hijo = google.hacer(e), hechos = [], fallos = [];
-  const tarea = actual = { id, motor: 'google', fase: 'material', clip: e.cosas[0].indice, hijo, desde: Date.now(), actividad: e.cosas[0].tipo === 'voz' ? 'Preparando la voz…' : 'Abriendo la ventana de Google…', detenida: false };
-  let error = '', saldo = null, llevaba = p0.google?.gastado || 0, gasto = 0, cerrada = false;
+  const tarea = actual = { id, motor: 'google', fase: 'material', clip: e.cosas[0].indice, hijo, desde: Date.now(), actividad: e.cosas[0].tipo === 'voz' ? 'Preparando la voz…' : muse ? 'Conectando con Muse…' : 'Abriendo la ventana de Google…', detenida: false };
+  let error = '', quiza = false, pidiendo = null, saldo = null, llevaba = cuentas(p0).gastado || 0, gasto = 0, cerrada = false;
   google.oir(hijo, (o) => {
     try {
       if (o.paso) { tarea.actividad = o.paso; tarea.atencion = !!o.atencion; }
       if (o.indice !== undefined) tarea.clip = o.indice;
       if (o.espera) tarea.espera = o.espera;
       if (typeof o.saldo === 'number') saldo = o.saldo;
-      if (['proyecto', 'gastado', 'debe', 'hecho', 'fallo'].some((k) => o[k] !== undefined)) cambia((p, g) => {
+      if (o.quiza) quiza = true; // Muse no dice si cobra un clip que no salió
+      if (o.pidiendo !== undefined) pidiendo = o.pidiendo ? o.indice : null;
+      if (['proyecto', 'gastado', 'debe', 'hecho', 'fallo', 'pedido'].some((k) => o[k] !== undefined)) cambia((p, g) => {
         if (o.proyecto) {
           g.proyecto = o.proyecto;
           // Lo que Flow devolvió de una tanda anterior baja lo gastado, pero no sube el máximo que se acaba de autorizar.
           if (g.debia && typeof o.saldo === 'number') { llevaba -= Math.max(0, Math.min(g.debia.creditos, o.saldo - g.debia.saldo)); delete g.debia; }
         }
         // `gastado` es el total de este encargo, ya sin lo que Flow devolvió: así nada se cuenta dos veces.
-        if (typeof o.gastado === 'number') { gasto = o.gastado; g.queda = Math.max(0, habia - gasto); g.gastado = Math.max(0, llevaba + gasto); }
+        if (typeof o.gastado === 'number') { gasto = o.gastado; Object.assign(cuentas(p), { queda: Math.max(0, habia - gasto), gastado: Math.max(0, llevaba + gasto) }); }
+        if (o.pedido !== undefined) google.apunta(p, o.indice, o.pedido);
         if (o.debe !== undefined) g.debe = o.debe || undefined;
-        if (o.hecho !== undefined) { google.recoger(p, o); if (o.modelo) g.modelo = o.modelo; }
+        if (o.hecho !== undefined) { google.recoger(p, o); if (muse) google.apunta(p, o.hecho, ''); else if (o.modelo) g.modelo = o.modelo; }
         if (o.rechazo) google.rechaza(p, o.fallo);
         if (o.freno) g.freno = true;
       });
@@ -748,7 +778,8 @@ function hacerMaterial(id) {
       p = cambia((q, g) => {
         const nombre = (i) => `«${q.externos[i]?.titulo || 'Clip ' + (i + 1)}»`, son = (l) => l.map((x) => nombre(x.fallo)).join(', '), falta = (q.externos || []).some((x) => !x.archivo);
         const no = fallos.filter((x) => x.rechazo), alto = fallos.filter((x) => x.freno), motivos = [...new Set(fallos.filter((x) => !x.rechazo && !x.freno).map((x) => x.motivo))];
-        const dice = (l) => [...new Set(l.map((x) => /^Flow no pudo hacerlo: ([\s\S]+)/.exec(x.motivo)?.[1]).filter(Boolean))].map((t) => 'Flow dice: ' + t);
+        const dice = (l) => [...new Set(l.map((x) => /^(?:Flow|Muse) no pudo hacerlo: ([\s\S]+)/.exec(x.motivo)?.[1]).filter(Boolean))].map((t) => (muse ? 'Meta' : 'Flow') + ' dice: ' + t);
+        const hace = muse ? 'Muse' : 'Google Flow', alcanza = !muse || no.reduce((t, x) => t + google.centavos(q.externos[x.fallo]), 0) <= (q.muse?.queda || 0);
         // Una corrección que conserva la escena no necesita permiso: ya lo dio al autorizar los clips. Sin nadie que siga el video, se le pregunta.
         const arregla = no.length > 0 && !tarea.detenida && !!g.sigue;
         if (arregla) g.arreglar = true;
@@ -757,8 +788,10 @@ function hacerMaterial(id) {
         if (luego) q.reanuda = { a: tarea.espera, turno: { material: true } };
         q.notas = [...(q.notas || []), { de: 'google', fecha: ahora(), texto: [
           tarea.detenida && 'Lo detuviste desde el panel. Lo que ya estaba hecho quedó guardado.',
-          hechos.length && `Listo: ${hechos.map((x) => nombre(x.hecho)).join(', ')}.` + (gasto > 0 ? ` Créditos de Flow gastados: ${gasto}.${saldo === null ? '' : ` Te quedan ${saldo}.`}` : ''),
-          no.length && `Google Flow rechazó ${son(no)} por su contenido. Es un filtro de Google, no un error del panel. ${!arregla ? 'Si se pide igual, lo normal es que lo vuelva a rechazar: pulsa “Que la IA lo resuelva” y te propondrá otra forma de hacerlo.' : alto.length ? 'La IA va a corregir el texto, sin cambiar la escena.' : 'La IA va a corregir el texto, sin cambiar la escena, y lo pido otra vez sin pasar de tu máximo. No tienes que hacer nada.'}`,
+          hechos.length && `Listo: ${hechos.map((x) => nombre(x.hecho)).join(', ')}.` + (gasto > 0 && !muse ? ` Créditos de Flow gastados: ${gasto}.${saldo === null ? '' : ` Te quedan ${saldo}.`}` : ''),
+          muse && gasto > 0 && `Gasto en Muse: ${quiza || pidiendo !== null ? 'hasta ' : ''}${dolares(gasto)}.${quiza ? ' Meta no dice si cobra un clip que no sale, así que lo cuento por si acaso.' : ''}`,
+          pidiendo !== null && `Se cortó justo cuando le pedía ${nombre(pidiendo)} a Meta. No sé si lo hizo, así que lo cuento como gastado. Mira en su página antes de pedirlo otra vez.`,
+          no.length && `${hace} rechazó ${son(no)} por su contenido. Es un filtro de ${muse ? 'Meta' : 'Google'}, no un error del panel. ${!arregla ? 'Si se pide igual, lo normal es que lo vuelva a rechazar: pulsa “Que la IA lo resuelva” y te propondrá otra forma de hacerlo.' : alto.length ? 'La IA va a corregir el texto, sin cambiar la escena.' : !alcanza ? 'La IA va a corregir el texto, sin cambiar la escena. Después te pregunto cuánto más se puede gastar, porque ya no alcanza con tu máximo.' : 'La IA va a corregir el texto, sin cambiar la escena, y lo pido otra vez sin pasar de tu máximo. No tienes que hacer nada.'}`,
           ...dice(no),
           alto.length && `Google pidió parar y no hice ${son(alto)}. No voy a insistir, porque podría limitar tu cuenta. Aquí abajo tienes cómo seguir.`,
           ...dice(alto),
@@ -766,7 +799,7 @@ function hacerMaterial(id) {
           g.debe && `Flow todavía no devuelve ${g.debe.creditos} créditos de lo que no pudo hacer. Suele tardar unos minutos; hasta entonces los cuento como gastados.`,
           !tarea.detenida && error && !motivos.includes(error) && 'No pude terminar. ' + error,
           luego && `Google pidió parar hace poco. Vuelvo a probar ${aLas(tarea.espera)} con un solo clip y, si sale bien, sigo con los demás sin prisa. No tienes que hacer nada; deja el panel abierto.`,
-          !hechos.length && !fallos.length && !error && !tarea.detenida && !luego && 'La ventana de Google se cerró antes de empezar.',
+          !hechos.length && !fallos.length && !error && !tarea.detenida && !luego && (muse ? 'Se cortó antes de empezar.' : 'La ventana de Google se cerró antes de empezar.'),
           !tarea.detenida && !google.estado().voz && google.pendientes(q).some((x) => x.tipo === 'voz') && 'Falta la voz. Pulsa “Conectar la voz”: es gratis, se hace una sola vez y desde entonces la genero yo.',
         ].filter(Boolean).join('\n\n').slice(0, 5000) }];
         q.estado = falta && !arregla && !luego ? 'falta-material' : 'en-proceso';
@@ -783,8 +816,8 @@ function hacerMaterial(id) {
 // gratis; los clips, solo si queda algo de los créditos que ya autorizó el usuario en esta petición.
 function completarSolo(id, { motor, equipo, modelos: usados }) {
   let p; try { p = JSON.parse(leer(archivoPeticion(id))); } catch { return; }
-  const g = p.google ||= {}, listas = google.listas(p);
-  if (p.estado !== 'falta-material' || !listas.length || g.freno || (google.estado().freno && listas.some((x) => x.tipo === 'clip')) || google.rechazados(p).length || (g.rondas || 0) >= 3 || (google.ocupada() && listas.some((x) => x.tipo === 'clip'))) return;
+  const g = p.google ||= {}, listas = google.listas(p), deFlow = g.con !== 'muse' && listas.some((x) => x.tipo === 'clip');
+  if (p.estado !== 'falta-material' || !listas.length || g.freno || (deFlow && (google.estado().freno || google.ocupada())) || google.rechazados(p).length || (g.rondas || 0) >= 3) return;
   g.sigue ||= { motor: equipo ? 'equipo' : motor, equipo: equipo || null, modelos: usados };
   g.rondas = (g.rondas || 0) + 1; p.estado = 'en-proceso';
   guardar(id, p);
@@ -827,6 +860,7 @@ function argsLee(motor, pide, puede = 'lee') {
   const web = puede === 'web', nada = puede === 'nada';
   if (motor === 'codex') return ['exec', '--json', '--skip-git-repo-check', '--ignore-user-config', '--sandbox', 'read-only', '-c', 'approval_policy="never"', ...(web ? ['-c', 'web_search="live"'] : nada ? ['-c', 'web_search="disabled"'] : []), pide];
   if (motor === 'opencode') return ['run', '--format', 'json', pide];
+  if (motor === 'muse') return argsMuse('lee', pide);
   if (motor === 'antigravity') return ['-p', pide, '--mode', 'auto', '--output-format', 'stream-json', '--settings', JSON.stringify({ permissions: { deny: ['command(*)', 'write_file(*)', ...(web ? [] : ['read_url(*)']), ...(web || nada ? ['read_file(*)'] : [])] } })];
   return ['-p', pide, '--permission-mode', 'auto', '--permission-prompts', 'none', ...(nada ? ['--tools', '', '--disable-slash-commands'] : ['--disallowedTools', (web ? LEE_WEB : LEE).join(',')]), ...(web || nada ? ['--strict-mcp-config'] : []), '--output-format', 'stream-json', '--verbose'];
 }
@@ -942,7 +976,9 @@ function siguiente() {
   if (busca || repo) fs.mkdirSync(AFUERA, { recursive: true });
   let quiere = { usar: [], evitar: [] };
   if (!aparte) try { quiere = skills.paraTrabajo(JSON.parse(leer(archivoPeticion(id))).skills); } catch (e) { console.error('No pude leer las skills de ' + id + ':', e.message); }
-  const hijo = spawn(cmd[0], [...cmd.slice(1), ...(copys ? argsCopys(turno) : busca || repo ? argsLee(motor, turno.mensaje, busca ? 'web' : 'nada') : flow ? argsFlow(turno) : M.args(id, (equipo || previo) && fase, quiere)), ...modelos.args(motor, turno.modelos)], { cwd: busca || repo ? AFUERA : RAIZ, env: entorno(M.env?.(fase, quiere)), stdio: ['ignore', 'pipe', 'pipe'], ...sistema.GRUPO });
+  let args;
+  try { args = copys ? argsCopys(turno) : busca || repo ? argsLee(motor, turno.mensaje, busca ? 'web' : 'nada') : flow ? argsFlow(turno) : M.args(id, (equipo || previo) && fase, quiere); } catch (e) { log.end(); anota(motor, 'No pude empezar: ' + e.message); if (previo) cerrarArreglo(id, previo, false); return siguiente(); }
+  const hijo = spawn(cmd[0], [...cmd.slice(1), ...args, ...modelos.args(motor, turno.modelos)], { cwd: busca || repo ? AFUERA : RAIZ, env: entorno(M.env?.(fase, quiere)), stdio: ['ignore', 'pipe', 'pipe'], ...sistema.GRUPO });
   if (flow && motor === 'claude' && !FALSO) setTimeout(() => sistema.prepararPuenteClaude(), 2500).unref();
   const tarea = actual = { id, motor, fase: equipo || flow || aparte || previo ? fase : '', clip: turno.clip, copys, busca, repo, modelo: turno.modelos?.[motor] || '', hijo, desde: Date.now(), actividad: 'Arrancando…', detenida: false, final: null, ultimo: '', rastro: flow || aparte ? null : skills.rastreador() };
   let resto = '', errores = '', cerrada = false;
@@ -961,6 +997,7 @@ function siguiente() {
     if (cerrada) return;
     cerrada = true;
     log.end();
+    if (motor === 'muse') { for (const u of guardia.usadas()) tarea.rastro?.mirar({ muse: u }); guardia.quita(); }
     const salida = String(tarea.final?.texto || '').trim();
     // Modelo no disponible: solo se repite con otro si no llegó a hacer nada, para no duplicar trabajo ni créditos.
     const plan = !tarea.detenida && !!tarea.final?.error && SIN_PLAN.test(salida);
@@ -1047,9 +1084,10 @@ function mover(d, fuera) {
 }
 // OpenCode puede usar modelos locales o de otras empresas: nunca se elige uno por el usuario.
 function exigirModelo(ias, ms) { if (ias.includes('opencode') && !modelos.limpiar(ms).opencode) throw fallo(400, 'Elige primero un modelo de OpenCode.'); }
-// Para un encargo suelto, que hace una sola IA.
-function exigirMotor(d) {
+// Para un encargo suelto, que hace una sola IA. fuera: trae textos de desconocidos.
+function exigirMotor(d, fuera) {
   if (typeof d.motor !== 'string' || !Object.hasOwn(MOTORES, d.motor)) throw fallo(400, 'Elige con quién trabajar.');
+  if (fuera && MOTORES[d.motor].fuera === false) throw fallo(400, MOTORES[d.motor].nombre + ' no puede hacer esto de forma segura. Elige otra IA.');
   if (!programa(d.motor)) throw fallo(409, 'Falta instalar ' + MOTORES[d.motor].nombre + ' en esta PC.');
   exigirModelo([d.motor], d.modelos);
 }
@@ -1082,14 +1120,25 @@ const acciones = {
   // La clave gratis de la voz: se comprueba, se guarda en este equipo y no se vuelve a enseñar.
   vozConectar: (d) => google.conectarVoz(d.clave),
   vozQuitar() { google.quitarVoz(); return {}; },
-  // Una pulsación autoriza todas las voces y clips que falten, hasta un total de créditos. `sigue`: quién continúa el video después.
+  // La clave de Muse se guarda igual. Comprobarla no cuesta nada.
+  museConectar: (d) => google.conectarMuse(d.clave),
+  museQuitar() { google.quitarMuse(); return {}; },
+  // Una pulsación autoriza todas las voces y clips que falten, hasta un total: créditos de Flow o, con `con: 'muse'`, centavos de dólar.
+  // `sigue`: quién continúa el video después.
   material(d) {
     const p = JSON.parse(leer(archivoPeticion(d.id))), faltan = google.pendientes(p), clips = faltan.some((x) => x.tipo === 'clip'), tope = clips ? Number(d.tope) : 0;
     if (!faltan.length) throw fallo(409, 'No falta nada que el estudio pueda hacer solo.');
-    if (tope !== 0 && (!Number.isInteger(tope) || tope < 1 || tope > 5000)) throw fallo(400, 'Escribe un máximo de créditos entre 1 y 5000.');
-    if (clips && !tope) throw fallo(400, 'Escribe el máximo de créditos que se pueden gastar.');
-    if (clips && google.ocupada()) throw fallo(409, 'Termina primero de iniciar sesión y cierra esa ventana.');
-    if (clips && !google.estado().conectado) throw fallo(409, 'Conecta primero tu cuenta de Google.');
+    const muse = clips && d.con === 'muse';
+    if (muse) {
+      if (!Number.isInteger(tope) || tope < 0 || tope > 20000) throw fallo(400, 'Escribe un máximo de hasta 200 dólares.');
+      if (!tope && google.enMuse(p).clips) throw fallo(400, 'Escribe cuánto se puede gastar como máximo.');
+      if (!google.estado().muse.conectado) throw fallo(409, 'Conecta primero Muse.');
+    } else {
+      if (tope !== 0 && (!Number.isInteger(tope) || tope < 1 || tope > 5000)) throw fallo(400, 'Escribe un máximo de créditos entre 1 y 5000.');
+      if (clips && !tope) throw fallo(400, 'Escribe el máximo de créditos que se pueden gastar.');
+      if (clips && google.ocupada()) throw fallo(409, 'Termina primero de iniciar sesión y cierra esa ventana.');
+      if (clips && !google.estado().conectado) throw fallo(409, 'Conecta primero tu cuenta de Google.');
+    }
     if (!clips && !google.estado().voz) throw fallo(409, 'Conecta primero la voz de Google. Es gratis y se hace una sola vez.');
     libreDe(d.id);
     const sigue = d.sigue ? conQuien(d.sigue) : null, dicho = texto(d.nota, 3000);
@@ -1097,8 +1146,9 @@ const acciones = {
     const nota = p.estado !== 'por-aprobar' ? dicho : p.propuesta === 'prueba' ? `Cambios: usa las piezas nuevas (${faltan.map((x) => `«${x.x.titulo || x.indice + 1}»`).join(', ')}) y saca otra prueba. ${dicho}`.trim() : ('Aprobado. ' + dicho).trim();
     if (nota) { p.notas = [...(p.notas || []), { de: 'usuario', fecha: ahora(), texto: nota }]; delete p.sugerencias; enlaces.suma(p, nota); }
     delete p.reanuda;
-    p.google = { ...p.google, queda: tope, calidad: d.calidad === 'mejor' ? 'mejor' : 'barato', rondas: 0, rechazos: [], arreglados: [], arreglar: undefined, freno: undefined, debe: undefined, debia: p.google?.debe || p.google?.debia, sigue };
-    if (d.calidad !== p.google.antes) { delete p.google.modelo; p.google.antes = d.calidad; } // otra calidad: se vuelve a elegir modelo
+    p.google = { ...p.google, con: muse ? 'muse' : undefined, queda: muse ? 0 : tope, calidad: muse ? p.google?.calidad : d.calidad === 'mejor' ? 'mejor' : 'barato', rondas: 0, rechazos: [], arreglados: [], arreglar: undefined, freno: undefined, debe: undefined, debia: p.google?.debe || p.google?.debia, sigue };
+    if (muse || p.muse) p.muse = { ...p.muse, queda: muse ? tope : 0 }; // el permiso de uno no vale para el otro
+    if (!muse && d.calidad !== p.google.antes) { delete p.google.modelo; p.google.antes = d.calidad; } // otra calidad: se vuelve a elegir modelo
     p.estado = 'en-proceso'; p.actualizada = ahora();
     guardar(d.id, p);
     cola.push({ id: d.id, material: true });
@@ -1146,8 +1196,8 @@ const acciones = {
   },
   // Skills de otras personas. La primera es al instante y no usa la IA; la segunda gasta un poco del plan. Ninguna instala nada.
   skillsBuscar: (d) => descubrir.buscar(d.q),
-  skillsIA(d) { exigirMotor(d); return pedirSkills(d.q, d.motor, d.modelos); },
-  skillAnalizar(d) { exigirMotor(d); return pedirRepo(d.token, d.motor, d.modelos); },
+  skillsIA(d) { exigirMotor(d, true); return pedirSkills(d.q, d.motor, d.modelos); },
+  skillAnalizar(d) { exigirMotor(d, true); return pedirRepo(d.token, d.motor, d.modelos); },
   // Abre un enlace de referencia y cuenta qué se pudo ver. No descarga el video ni usa la sesión de nadie.
   enlace: enlaces.mirar,
   probarmodelo: (d) => modelos.probar(d.modelo),

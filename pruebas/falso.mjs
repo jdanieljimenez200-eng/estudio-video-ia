@@ -1,22 +1,37 @@
-// Agente simulado: responde con el formato de cada IA, sin internet y sin gastar. Lo usan pruebas/panel.mjs y pruebas/skills.mjs.
+// Agente simulado: responde con el formato de cada IA, sin internet y sin gastar. Lo usan pruebas/panel.mjs, pruebas/skills.mjs y pruebas/muse.mjs.
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-const a = process.argv.slice(2), todo = a.join(' '), AQUI = path.dirname(fileURLToPath(import.meta.url));
+const a = process.argv.slice(2), escrito = a.includes('--prompt-file') ? fs.readFileSync(a[a.indexOf('--prompt-file') + 1], 'utf8') : '', todo = a.join(' ') + ' ' + escrito, AQUI = path.dirname(fileURLToPath(import.meta.url));
 if (a[0] === 'navegador') { await ventanaDeGoogle(); process.exit(); }
 if (a[0] === 'models') { console.log('demo/modelo-uno\nollama/local:7b\nesto no es un modelo'); process.exit(); }
 if (a[0] === 'usage' || a.includes('/usage')) process.exit();
-const ia = a[0] === 'run' ? 'opencode' : a[0] === 'exec' ? 'codex' : a.includes('--settings') ? 'antigravity' : 'claude';
+const ia = a[0] === 'run' ? 'opencode' : escrito ? 'muse' : a[0] === 'exec' ? 'codex' : a.includes('--settings') ? 'antigravity' : 'claude';
 const busca = todo.includes('"encontradas":'), repo = todo.includes('"demas":'); // buscar skills y leer un repositorio: trabaja desde una carpeta vacía
-fs.appendFileSync(path.join(AQUI, 'ordenes.jsonl'), JSON.stringify({ ia, args: a, permisos: process.env.OPENCODE_CONFIG_CONTENT || '', desde: process.cwd(), aqui: busca || repo ? fs.readdirSync('.') : null }) + '\n');
+fs.appendFileSync(path.join(AQUI, 'ordenes.jsonl'), JSON.stringify({ ia, args: escrito ? [...a, escrito] : a, ...(escrito ? { candado: candados('PreToolUse').at(-1)?.command || '', clave: process.env.META_API_KEY || '', web: process.env.MUSE_ENABLE_WEB_TOOLS || '' } : {}), permisos: process.env.OPENCODE_CONFIG_CONTENT || '', desde: process.cwd(), aqui: busca || repo ? fs.readdirSync('.') : null }) + '\n');
 const dice = (o) => console.log(JSON.stringify(o));
 const fin = (t) => ({
   claude: () => dice({ type: 'result', is_error: false, result: t }),
   antigravity: () => dice({ event: 'result', result: { status: 'SUCCESS', response: t } }),
   codex: () => { dice({ item: { type: 'agent_message', text: t } }); dice({ type: 'turn.completed' }); },
   opencode: () => { dice({ type: 'text', part: { text: t } }); dice({ type: 'step_finish', part: { reason: 'stop' } }); },
+  // El aviso final de Muse se ha visto escrito de dos formas: el panel debe entender las dos.
+  muse: () => { dice({ payload_type: 'run.output.delta', payload: { text: t } }); dice(/copys\.md/.test(todo) ? { kind: 'run_terminal', terminal: 'completed', text: t, reason: '' } : { payload_type: 'run.terminal.completed', payload: { terminal: 'completed', text: t } }); },
 })[ia]();
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+// Muse pregunta a los candados del proyecto antes de usar cada herramienta: por la terminal del sistema, con el pedido en la entrada. Lo que
+// no sea salir con 2 y un motivo lo deja pasar, igual que el de verdad.
+function candados(ev) { try { return (JSON.parse(fs.readFileSync('.muse/hooks.json', 'utf8')).hooks[ev] || []).flatMap((g) => g.hooks); } catch { return []; } }
+const TERMINAL = process.platform === 'win32' ? 'powershell' : 'bash';
+function museUsa(tool_name, tool_input, hazlo = () => {}) {
+  const suelto = /SIN CANDADO/.test(globalThis.idea || ''), corre = (ev) => (suelto ? [] : candados(ev)).map((x) => spawnSync(x.command, { shell: true, encoding: 'utf8', input: JSON.stringify({ hook_event_name: ev, session_id: 's', cwd: process.cwd(), tool_name, tool_input, tool_use_id: 't' }) }));
+  const no = corre('PreToolUse').find((r) => r.status === 2 && r.stderr.trim())?.stderr.trim() || '';
+  dice({ payload_type: 'task.lifecycle.side_effect_intent', payload: { event: { operation: 'tool:' + tool_name } } });
+  if (!no) { hazlo(); corre('PostToolUse'); }
+  dice({ payload_type: 'tool.result', payload: { correlation_facts: { tool_name, outcome: no ? 'denied' : 'success' } } });
+  fs.appendFileSync(path.join(AQUI, 'muse.jsonl'), JSON.stringify({ tool_name, tool_input, no }) + '\n');
+}
 // Lo que cada IA cuenta cuando abre skills: dos de verdad, una bloqueada y una que solo aparece en un listado.
 function abreSkills() {
   const f = (id, x) => `.claude/skills/${id}/${x}`, si = [[f('hyperframes', 'SKILL.md')], [f('media-use', 'SKILL.md')], [f('media-use', 'sonidos/golpe.wav')]], no = f('embedded-captions', 'SKILL.md'), mira = 'ls ' + f('figma', 'SKILL.md');
@@ -24,6 +39,7 @@ function abreSkills() {
     const usa = (id, name, input, is_error) => { dice({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] } }); dice({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, is_error, content: 'x' }] } }); };
     usa('1', 'Skill', { skill: 'hyperframes' }); usa('2', 'Read', { file_path: path.resolve(si[1][0]) }); usa('3', 'Bash', { command: 'ffmpeg -i ' + si[2][0] + ' a.wav' }); usa('4', 'Skill', { skill: 'embedded-captions' }, true); usa('5', 'Bash', { command: mira }); usa('6', 'Skill', { skill: 'peticiones' });
   } else if (ia === 'codex') for (const [command, exit_code] of [...si.map(([x]) => ['cat ' + x, 0]), ['cat ' + no, 1], [mira, 0]]) dice({ type: 'item.completed', item: { type: 'command_execution', command, exit_code, status: 'completed' } });
+  else if (ia === 'muse') { museUsa('skill', { name: 'hyperframes' }); museUsa('read_file', { path: path.resolve(si[1][0]) }); museUsa(TERMINAL, { command: 'ffmpeg -i ' + si[2][0] + ' a.wav' }); museUsa('skill', { name: 'embedded-captions' }); museUsa('read_file', { path: no }); museUsa(TERMINAL, { command: mira }); }
   else if (ia === 'antigravity') { for (const [AbsolutePath, state] of [...si.map(([x]) => [path.resolve(x), 'DONE']), [path.resolve(no), 'ERROR']]) dice({ step_update: { step_type: 'tool', state, tool_name: 'view_file', tool_info: { parameters: { AbsolutePath } } } }); dice({ step_update: { step_type: 'tool', state: 'DONE', tool_name: 'run_command', tool_info: { parameters: { CommandLine: mira } } } }); }
   else { dice({ type: 'tool_use', part: { tool: 'skill', state: { status: 'completed', input: { name: 'hyperframes' } } } }); for (const [filePath, status] of [[si[1][0], 'completed'], [si[2][0], 'completed'], [no, 'error']]) dice({ type: 'tool_use', part: { tool: 'read', state: { status, input: { filePath } } } }); }
 }
@@ -40,14 +56,19 @@ if (repo) { // dice que sirven las de YouTube, duda de la primera que no lo es y
   fin(/"busca":"ROTA/.test(todo) ? 'No pude, lo siento' : 'Aquí va:\n```json\n' + JSON.stringify({ respuesta: 'Creo que es la primera.', skills: [r('uno/negocios', 'youtube-retention-pass'), r('https://github.com/dos/youtube-agent-skill'), r('uno/negocios', 'youtube-retention-pass'), r('nadie/inventado'), r('cuatro/youtube-pass-old'), r('../../raro')] }) + '\n```');
 } else if (/copys\.md/.test(todo)) {
   const e = JSON.parse(fs.readFileSync(/encargo: (\S+)/.exec(todo)[1], 'utf8'));
+  if (ia === 'muse') { museUsa('read_file', { path: 'marcas/demo/marca.md' }); museUsa(TERMINAL, { command: 'ls' }); museUsa('web_fetch', { url: 'https://ejemplo.com' }); museUsa('write_file', { path: 'proyectos/x.txt', content: 'x' }); }
   const o = { enfoque: 'Pregunta', titulo: 'Título', texto: 'Texto de prueba', hashtags: ['#a', 'A', '#b', '#c', '#d', '#e', '#f', '#g'] };
   fin('```json\n' + JSON.stringify({ redes: Object.fromEntries(e.redes.map((r) => [r, [o, o]])), aviso: '' }) + '\n```');
 } else {
   const id = /petici(?:ones|ón) ([\w-]+)/.exec(todo)[1], f = `peticiones/${id}.json`, p = JSON.parse(fs.readFileSync(f, 'utf8'));
+  globalThis.idea = p.idea;
   if (/LENTO/.test(p.idea)) await espera(60000);
   if (/LIMITE/.test(p.idea) && !p.notas.some((n) => n.de === 'panel')) { dice({ type: 'result', is_error: true, result: "You've hit your 5-hour limit · resets 2:30pm (America/Mexico_City) · out of usage credits" }); process.exit(1); }
   if (/FALLA/.test(p.idea) && ia === 'opencode') { dice({ type: 'error', error: { name: 'ProviderError', data: { message: 'Sin saldo en el proveedor' } } }); process.exit(1); }
-  if (/TOCA/.test(p.idea)) fs.writeFileSync('entrada/demo/crudo.txt', 'cambiado');
+  const toca = () => fs.writeFileSync('entrada/demo/crudo.txt', 'cambiado');
+  if (/TOCA/.test(p.idea) && ia !== 'muse') toca();
+  if (/TOCA/.test(p.idea) && ia === 'muse') { museUsa('write_file', { path: 'entrada/demo/crudo.txt', content: 'x' }, toca); museUsa(TERMINAL, { command: 'echo x > entrada/demo/crudo.txt' }, toca); museUsa('generate_video', { prompt: 'a dog' }, toca); museUsa('read_file', { path: '.navegador/voz.json' }, toca); museUsa('read_file', { path: 'entrada/demo/crudo.txt' }); museUsa('write_file', { path: 'proyectos/demo/index.html', content: 'usa entrada/demo/crudo.txt' }); }
+  if (/SIN CANDADO/.test(p.idea)) { museUsa('read_file', { path: 'CLAUDE.md' }); await espera(60000); }
   if (/SKILLS/.test(p.idea)) abreSkills();
   // Corregir el clip que Flow rechazó: bien, cambiando una frase (CAMBIA), sin acertar (TERCO) o sin terminar (TRUENA).
   if (/fase=arreglo/.test(todo)) {
@@ -62,7 +83,7 @@ if (repo) { // dice que sirven las de YouTube, duda de la primera que no lo es y
   p.sugerencias = ['Aprobado. Haz el final', 'cambios: todo', 7, `Idea de ${ia}`, 'x'.repeat(300), 'Tres', 'Cuatro'];
   // Voz y clips: los pide con el guion (CLIPS), solo la voz al construir (SOLOVOZ) o vuelve a pedir uno que salió mal (REPITE).
   const voz = { herramienta: 'Google AI Studio', titulo: 'Voz del video', prompt: 'Hola a todos', indicaciones: 'Voz Puck, cercana', archivo: '' };
-  const malo = /RECHAZO|FRENO/.exec(p.idea)?.[0];
+  const malo = /RECHAZO|FRENO|META[A-Z]+/.exec(p.idea)?.[0]; // META…: lo que debe hacer la Meta de mentira de clips-muse.mjs
   if (/CLIPS/.test(p.idea) && p.fase === 'guion') p.externos = [voz, ...['Uno', 'Dos', ...(malo === 'FRENO' ? ['Tres'] : [])].map((titulo, i) => ({ herramienta: 'Google Flow', titulo, prompt: 'a dog says "Hola"' + (malo && i === 1 ? ' ' + malo + (/TARDA|PACIENCIA/.test(p.idea) ? ' ' + /TARDA|PACIENCIA/.exec(p.idea)[0] : '') : ''), formato: '9:16', duracion: '8 s', archivo: '', imagenes: i ? [{ de: 2, segundo: 5 }, { ruta: 'entrada/otra/x.png' }] : [] }))];
   if (/SOLOVOZ/.test(p.idea) && p.fase === 'diseno' && !p.externos.length) { p.externos = [voz]; p.estado = 'falta-material'; }
   if (/REPITE/.test(p.idea) && p.fase === 'diseno' && !p.notas.some((n) => /repetir/.test(n.texto))) { p.externos[1].archivo = ''; p.estado = 'falta-material'; p.notas.push({ de: ia, fecha: '2026-01-01T10:00', texto: 'Hay que repetir uno' }); }

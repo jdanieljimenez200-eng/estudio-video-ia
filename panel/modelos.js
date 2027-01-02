@@ -19,6 +19,11 @@ const CATALOGO = {
   ],
   codex: [],
   opencode: [], // sale de lo que el usuario tenga conectado en OpenCode
+  muse: [
+    { id: 'muse-ember-1.1', nombre: 'Muse Ember', nivel: 1, ritmo: 'El más ligero', gasto: 'Gasta muy poco', para: 'Copys y cambios pequeños', espera: 'Ideas correctas y diseño básico. Revisa bien los detalles.' },
+    { id: 'muse-spark-1.3', nombre: 'Muse Spark', nivel: 3, ritmo: 'Equilibrado', gasto: 'Gasto medio', para: 'Guiones y videos normales', espera: 'Escenas ordenadas, con ritmo y transiciones cuidadas.', sugerido: true },
+    { id: 'muse-wonder-1.0', nombre: 'Muse Wonder', nivel: 4, ritmo: 'El más capaz', gasto: 'Gasta unas 4 veces más que Spark', para: 'Videos largos o muy exigentes', espera: 'El acabado más trabajado de los Muse.' },
+  ],
 };
 
 // Lo que responde Claude cuando la cuenta no puede usar un modelo. El límite normal del plan no cuenta: ese afecta a todos.

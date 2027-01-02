@@ -1,4 +1,4 @@
-# Estudio de video: guía para cualquier agente (Codex, Antigravity, OpenCode, Claude…)
+# Estudio de video: guía para cualquier agente (Codex, Antigravity, OpenCode, Muse, Claude…)
 
 **Antes de hacer nada, lee completo [`CLAUDE.md`](CLAUDE.md).** Es la única fuente de las reglas del
 estudio y vale para ti aunque su nombre mencione a Claude. Este archivo solo explica cómo aplicarlas
@@ -23,4 +23,4 @@ En `.agents/skills/` hay skills adicionales del proyecto y las que el usuario a�
 - El sonido se mezcla y se revisa con `python herramientas/sonido.py`, nunca a ojo (`docs/TECNICAS-AVANZADAS.md`, sección 3b).
 - Las escenas 3D se hacen con `python herramientas/blender.py`, si Blender está instalado (sección 3c).
 - Espera a que terminen los renders antes de dar algo por hecho.
-- En las notas de `peticiones/*.json` firma con tu nombre en `de`: `codex`, `antigravity` u `opencode`.
+- En las notas de `peticiones/*.json` firma con tu nombre en `de`: `codex`, `antigravity`, `opencode` o `muse`.

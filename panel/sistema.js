@@ -24,6 +24,13 @@ const enPath = (nombre, extra = []) => [...extra, ...HABITUALES, ...rutas()].map
 // Programa instalado con npm: en Windows su atajo es un .cmd, que no se puede lanzar sin pasar por la terminal.
 const deNpm = (...f) => { const r = WIN && path.join(NPM, ...f); return r && existe(r) ? (r.endsWith('.js') ? [process.execPath, r] : r) : null; };
 
+// Muse Code: su atajo de Windows es también un .cmd, que solo abre el programa de PowerShell que tiene al lado.
+function deMuse() {
+  if (!WIN) return enPath('muse');
+  const d = [path.join(LOCAL, 'Programs', 'muse'), ...rutas()].find((x) => existe(path.join(x, 'muse.cmd')) && existe(path.join(x, '.muse-launcher.ps1')));
+  return d ? [path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(d, '.muse-launcher.ps1')] : null;
+}
+
 const suelto = (exe, args, mas = {}) => spawn(exe, args, { detached: true, stdio: 'ignore', ...mas }).on('error', () => {}).unref();
 const abrirWeb = (url) => suelto(WIN ? 'explorer.exe' : MAC ? 'open' : 'xdg-open', [url]);
 function mostrar(f) {
@@ -246,4 +253,4 @@ async function revisar() {
   ].map((x) => ({ ...x, arreglo: x.ok ? '' : x.arreglo || INSTALADOR }));
 }
 
-module.exports = { WIN, MAC, NOMBRE, LOCAL, CASA, NPM, enPath, deNpm, abrirWeb, mostrar, GRUPO, detener, navegadores, navegadoresAbiertos, prepararPuenteClaude, prepararPuenteDevTools, hayChrome, chromeAbierto, blender: () => miBlender.ruta, buscaBlender, navegadorEstudio, descargas, copiarDir, revisar };
+module.exports = { WIN, MAC, NOMBRE, LOCAL, CASA, NPM, enPath, deNpm, deMuse, abrirWeb, mostrar, GRUPO, detener, navegadores, navegadoresAbiertos, prepararPuenteClaude, prepararPuenteDevTools, hayChrome, chromeAbierto, blender: () => miBlender.ruta, buscaBlender, navegadorEstudio, descargas, copiarDir, revisar };

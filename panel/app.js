@@ -129,6 +129,8 @@ const AYUDAS = {
   chrome: 'Los dos usan tu navegador (Chrome, Brave, Edge…) y tu cuenta de Google: la cuota o los créditos que se gastan son los mismos. Cambia de qué plan sale el trabajo de la IA. Claude se conecta con su extensión; Antigravity, con la depuración remota del navegador.',
   opencode: 'Aquí salen los modelos de las cuentas que conectaste. <b>Los gratuitos pueden guardar lo que envías para mejorar el modelo</b>: no los uses con datos privados de tus clientes. Los demás cobran según tu cuenta.',
   ritmo: 'Entre un clip y otro espera 2 minutos. Espera 5 si el anterior no salió, si ya van 6 en 24 horas o si Google avisó ese día de actividad inusual. Son tiempos prudentes: Google no publica sus límites y puede avisar de todos modos.',
+  clipsde: '<b>Google Flow</b> usa los créditos de tu plan de Google. <b>Muse</b> es el generador de Meta: no usa créditos, cobra en dólares cada segundo de video a la tarjeta que pongas en su página. Sirve sobre todo cuando Google pide parar o se te acaban los créditos.',
+  topemuse: 'Lo máximo que se puede gastar en Muse para este video, sin contar impuestos. El estudio descuenta cada clip antes de pedirlo y se detiene al llegar. Si uno no sale lo cuenta como gastado, porque Meta no dice si lo cobra.',
   tope: 'Lo máximo que se puede gastar de tus créditos de Google Flow. Si hace falta más, no genera nada más y te avisa.',
   calidad: 'Todos los clips salen del mismo modelo, para que se parezcan. <b>Más barata:</b> el que menos créditos pide. <b>Mejor:</b> el mejor que quepa en tu máximo.',
 };
@@ -227,10 +229,10 @@ async function api(accion, datos) {
 }
 
 const situacion = (id) => D.agente.actual?.id === id ? 'trabajando' : D.agente.cola.some((x) => x.id === id) ? 'cola' : '';
-const NOMBRES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', opencode: 'OpenCode', equipo: 'El equipo', google: 'El estudio', panel: 'El estudio', usuario: 'Tú' };
+const NOMBRES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', opencode: 'OpenCode', muse: 'Muse', equipo: 'El equipo', google: 'El estudio', panel: 'El estudio', usuario: 'Tú' };
 const PUESTOS = { guion: ['Guion', 'Propone la historia y los textos'], diseno: ['Diseño', 'Construye el video y saca la prueba'], revision: ['Revisión', 'Corrige la prueba y hace el video final'] };
 const FASES = [['guion', 'Guion'], ['diseno', 'Diseño'], ['revision', 'Revisión'], ['final', 'Final']];
-const HACE = { guion: 'escribiendo el guion', arreglo: 'corrigiendo lo que Flow rechazó', diseno: 'diseñando', revision: 'revisando', final: 'haciendo el final', flow: 'generando en Flow', voz: 'generando la voz', material: 'generando la voz y los clips', copys: 'escribiendo los copys', skills: 'buscando skills', repo: 'leyendo un repositorio de skills', enlaces: 'viendo tus enlaces' };
+const HACE = { guion: 'escribiendo el guion', arreglo: 'corrigiendo lo que se rechazó', diseno: 'diseñando', revision: 'revisando', final: 'haciendo el final', flow: 'generando en Flow', voz: 'generando la voz', material: 'generando la voz y los clips', copys: 'escribiendo los copys', skills: 'buscando skills', repo: 'leyendo un repositorio de skills', enlaces: 'viendo tus enlaces' };
 // Se acabó el plan de la IA: el panel espera a que se renueve y sigue solo.
 const aLas = (t) => { const d = new Date(t), h = d.toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' }); return d.toDateString() === new Date().toDateString() ? 'a las ' + h : `el ${d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })}, ${h}`; };
 const haciendo = (a) => `${esc(NOMBRES[a.motor])} está ${HACE[a.fase] || 'trabajando'}${a.modelo ? ` con ${esc(nombreModelo(a.motor, a.modelo) || a.modelo)}` : ''}`;
@@ -274,6 +276,8 @@ function verModelosOC() {
     ${l.length ? Object.entries(Object.groupBy(l, (o) => o.grupo)).map(([g, os]) => `<section class="oc-g"><h3>${esc(g)}</h3><div class="mods" role="radiogroup" aria-label="${esc(g)}">${os.map(fila).join('')}</div></section>`).join('') + '<p class="sua" id="oc-nada" hidden>Ningún modelo coincide.</p>' : '<p class="idea">Leyendo tus modelos… Si no aparecen, pulsa “Actualizar lista”.</p>'}`}</div>`, true);
 }
 const laIA = () => elegido().id === 'equipo' ? equipo.guion : elegido().id; // para un encargo suelto trabaja una sola
+// Para lo que trae textos de desconocidos (buscar skills, leer un repositorio): si la elegida no puede hacerlo sin riesgo, lo hace otra que esté lista.
+const iaFuera = () => { const l = D.agente.motores, m = laIA(); return l.find((x) => x.id === m)?.fuera !== false ? m : (l.find((x) => x.fuera && iaLista(x.id)) || l.find((x) => x.fuera)).id; };
 const iaLista = (m = laIA()) => !!D.agente.motores.find((x) => x.id === m)?.listo && !sinModelo([m]);
 const prepararIA = (m = laIA()) => D.agente.motores.find((x) => x.id === m)?.listo ? verModelos(m) : instalar(m);
 const sinModelo = (ias = usados()) => ias.includes('opencode') && !!D.agente.motores.find((m) => m.id === 'opencode')?.listo && !modeloDe('opencode');
@@ -298,19 +302,20 @@ async function empezar(id) {
 }
 const SIS = () => D.agente.sistema || 'windows';
 const INSTALA_CLAUDE = 'curl -fsSL https://claude.ai/install.sh | bash', OPENCODE = [['Instalar OpenCode', 'npm install -g opencode-ai'], ['Conectar tu IA (elige el proveedor de la lista)', 'opencode auth login']];
-const PASOS_UNIX = { claude: [['Instalar Claude Code', INSTALA_CLAUDE], ['Iniciar sesión con tu cuenta', '~/.local/bin/claude auth login']], codex: [['Instalar Codex', 'npm install -g @openai/codex'], ['Iniciar sesión con tu cuenta de ChatGPT', 'codex login']], antigravity: [['Abrir Antigravity e iniciar sesión', 'agy']], opencode: OPENCODE };
+const PASOS_UNIX = { claude: [['Instalar Claude Code', INSTALA_CLAUDE], ['Iniciar sesión con tu cuenta', '~/.local/bin/claude auth login']], codex: [['Instalar Codex', 'npm install -g @openai/codex'], ['Iniciar sesión con tu cuenta de ChatGPT', 'codex login']], antigravity: [['Abrir Antigravity e iniciar sesión', 'agy']], opencode: OPENCODE, muse: [['Instalar Muse Code', 'curl -fsSL https://dev.meta.ai/install.sh | bash'], ['Abrir Muse e iniciar sesión con tu cuenta de Meta', '~/.local/bin/muse']] };
 const PASOS = {
   claude: [['Instalar Claude Code', 'irm https://claude.ai/install.ps1 | iex'], ['Iniciar sesión con tu cuenta', '& "$HOME\\.local\\bin\\claude.exe" auth login']],
   codex: [['Iniciar sesión con tu cuenta de ChatGPT', '& (Get-ChildItem "$env:LOCALAPPDATA\\OpenAI\\Codex\\bin\\*\\codex.exe" | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName login']],
   antigravity: [['Abrir Antigravity e iniciar sesión', '& "$env:LOCALAPPDATA\\agy\\bin\\agy.exe"']],
   // El atajo .cmd evita el bloqueo de scripts que trae PowerShell de fábrica.
   opencode: OPENCODE.map(([t, c]) => [t, c.replace(/^(npm|opencode)/, '$1.cmd')]),
+  muse: [['Instalar Muse Code', 'irm https://dev.meta.ai/install.ps1 | iex'], ['Abrir Muse e iniciar sesión con tu cuenta de Meta', '& "$env:LOCALAPPDATA\\Programs\\muse\\muse.cmd"']],
 };
 function instalar(cual) {
   const m = D.agente.motores.find((x) => x.id === cual) || elegido().falta || elegido(), win = SIS() === 'windows', pasos = (win ? PASOS : PASOS_UNIX)[m.id];
-  const falta = m.instalado ? '' : { claude: '', codex: win ? 'Primero instala la app de Codex desde la página de OpenAI. ' : '', opencode: '', antigravity: 'Primero instala Antigravity CLI desde antigravity.google. ' }[m.id];
+  const falta = m.instalado ? '' : { claude: '', codex: win ? 'Primero instala la app de Codex desde la página de OpenAI. ' : '', opencode: '', muse: '', antigravity: 'Primero instala Antigravity CLI desde antigravity.google. ' }[m.id];
   mostrar(`<div class="dlg">${CERRAR}<h2>${m.listo ? 'Conectar otra IA' : 'Activar ' + esc(m.nombre)}</h2><p class="idea">${falta}Se hace una sola vez. Abre ${win ? 'PowerShell desde el menú Inicio' : 'la Terminal'} y pega ${pasos.length > 1 ? 'estos comandos, uno por uno' : 'este comando'}.</p>
-    ${pasos.map(([t, c]) => `<div class="grupo"><h3>${esc(t)}</h3><div class="fila" style="margin:0"><code>${esc(c)}</code><button class="btn" data-copiar="${esc(c)}">Copiar</button></div></div>`).join('')}${m.id === 'opencode' ? '<div class="grupo"><h3>Usar modelos de tu computadora</h3><p class="sua">Instala Ollama o LM Studio y descarga un modelo. Luego conéctalo siguiendo <a href="https://opencode.ai/docs/providers/" target="_blank" rel="noopener noreferrer">la guía de OpenCode</a>. No sale nada de tu equipo, pero necesitas una computadora potente.</p></div>' : ''}<p class="idea">Después vuelve aquí: el panel lo detecta en unos segundos. Tus contraseñas y claves las guarda ${esc(m.nombre)}; el panel nunca las ve.</p></div>`);
+    ${pasos.map(([t, c]) => `<div class="grupo"><h3>${esc(t)}</h3><div class="fila" style="margin:0"><code>${esc(c)}</code><button class="btn" data-copiar="${esc(c)}">Copiar</button></div></div>`).join('')}${m.id === 'opencode' ? '<div class="grupo"><h3>Usar modelos de tu computadora</h3><p class="sua">Instala Ollama o LM Studio y descarga un modelo. Luego conéctalo siguiendo <a href="https://opencode.ai/docs/providers/" target="_blank" rel="noopener noreferrer">la guía de OpenCode</a>. No sale nada de tu equipo, pero necesitas una computadora potente.</p></div>' : m.id === 'muse' ? '<div class="grupo"><h3>Antes de activarla</h3><p class="sua"><b>Es nueva y todavía no se ha probado con una cuenta real.</b> Es la IA de Meta y necesita su propia suscripción: mira los planes en <a href="https://dev.meta.ai/docs/muse-code" target="_blank" rel="noopener noreferrer">su página</a>. De fábrica, Meta puede entrenar su IA con lo que le envías. El estudio apaga eso en cada video, aunque así el plan rinde menos. Si abres Muse por tu cuenta, apágalo tú en sus ajustes: se llama Contributor mode.</p></div>' : ''}<p class="idea">Después vuelve aquí: el panel lo detecta en unos segundos. Tus contraseñas y claves las guarda ${esc(m.nombre)}; el panel nunca las ve.</p></div>`);
 }
 
 // ---------- cuánto queda de cada plan ----------
@@ -337,7 +342,7 @@ function verConsumo() {
   const fila = (m) => {
     const d = gasto?.[m.id], ls = d?.limites || [];
     const por = Object.entries(Object.groupBy(ls, (x) => x.grupo || ''));
-    return `<div class="grupo"><h3>${esc(m.nombre)}</h3>${ls.length ? por.map(([g, l]) => (g ? `<p class="sua chico gr">Modelos ${esc(g)}</p>` : '') + l.map((x) => `<div class="limite"><div class="linea-c"><span>${esc(x.nombre)}</span><b>Queda ${x.queda}%</b></div>${barra(x)}<small>${esc(cuando(x.reinicia) || 'sin usar')}</small></div>`).join('')).join('') + (d.error ? `<p class="sua chico">${esc(d.error)} Este dato es de las ${new Date(d.visto).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })}.</p>` : '') : `<p class="sua">${!m.listo ? 'Falta activarlo.' : m.id === 'opencode' ? 'Depende de cada proveedor. Míralo en su página; con modelos de tu computadora no se gasta nada.' : m.id === 'codex' ? 'El panel todavía no puede consultar su consumo.' : esc(d?.error || 'Consultando…')}</p>`}</div>`;
+    return `<div class="grupo"><h3>${esc(m.nombre)}</h3>${ls.length ? por.map(([g, l]) => (g ? `<p class="sua chico gr">Modelos ${esc(g)}</p>` : '') + l.map((x) => `<div class="limite"><div class="linea-c"><span>${esc(x.nombre)}</span><b>Queda ${x.queda}%</b></div>${barra(x)}<small>${esc(cuando(x.reinicia) || 'sin usar')}</small></div>`).join('')).join('') + (d.error ? `<p class="sua chico">${esc(d.error)} Este dato es de las ${new Date(d.visto).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })}.</p>` : '') : `<p class="sua">${!m.listo ? 'Falta activarlo.' : m.id === 'opencode' ? 'Depende de cada proveedor. Míralo en su página; con modelos de tu computadora no se gasta nada.' : ['codex', 'muse'].includes(m.id) ? 'El panel todavía no puede consultar su consumo.' : esc(d?.error || 'Consultando…')}</p>`}</div>`;
   };
   mostrar(`<div class="dlg gastos">${CERRAR}<h2>Cuánto te queda ${ayuda('consumo')}</h2><p class="sua">Los planes informan un porcentaje, no un número de tokens. Consultarlo no gasta nada.</p>${D.agente.motores.map(fila).join('')}<div class="fila"><button class="btn" data-medir>Actualizar</button></div></div>`, true);
 }
@@ -397,7 +402,7 @@ function pintarBienvenida() {
   if (ver) $('#saludo').textContent = 'Te damos la bienvenida. Tres pasos y tu primer video.';
   if (!ver) return;
   const ahora = !ia ? 0 : !marca ? 1 : 2;
-  const pasos = [['Elige tu IA', ia ? `${elegido().nombre} ya puede trabajar. Puedes cambiarla abajo a la izquierda.` : 'Elige con cuál trabajar en “Trabajar con” y actívala. Vale Claude, Codex, Antigravity o casi cualquier otra con OpenCode.', ia ? '' : `<button class="btn pri" ${elegido().listo ? 'data-modelos' : 'data-instalar'}>${elegido().listo ? 'Elegir modelo' : 'Activar ' + esc(elegido().falta?.nombre || elegido().nombre)}</button>`],
+  const pasos = [['Elige tu IA', ia ? `${elegido().nombre} ya puede trabajar. Puedes cambiarla abajo a la izquierda.` : 'Elige con cuál trabajar en “Trabajar con” y actívala. Vale Claude, Codex, Antigravity, Muse o casi cualquier otra con OpenCode.', ia ? '' : `<button class="btn pri" ${elegido().listo ? 'data-modelos' : 'data-instalar'}>${elegido().listo ? 'Elegir modelo' : 'Activar ' + esc(elegido().falta?.nombre || elegido().nombre)}</button>`],
     ['Crea tu marca', marca ? `${D.marcas[0].nombre} está lista. Sube su logo y su música en Marcas.` : 'Nombre, colores y tono. Todos los videos usarán esos datos.', marca ? '' : `<button class="btn ${ahora === 1 ? 'pri' : ''}" data-nuevamarca>Crear marca</button>`],
     ['Pide tu primer video', 'Escribe la idea. Primero te enseña el guion y nada se construye sin que lo apruebes.', marca ? `<button class="btn ${ahora === 2 ? 'pri' : ''}" data-pedir="${esc(D.marcas[0].slug)}">Pedir video</button>` : '']];
   const h = `<ol class="bien">${pasos.map(([t, d, b], i) => `<li class="${i < ahora ? 'ya' : i === ahora ? 'va' : ''}"><i aria-hidden="true">${i < ahora ? '✓' : i + 1}</i><h3>${t}${i < ahora ? '<span class="sr-only"> (hecho)</span>' : ''}</h3><p>${esc(d)}</p>${b}</li>`).join('')}</ol><p class="sua">¿Algo no funciona? <button class="btn llano" data-revisar>Revisar mi equipo</button></p>`;
@@ -561,7 +566,7 @@ function pintarDescubrir() {
 }
 async function buscarSkills(conIA) {
   const c = $('#sk-q'), q = c.value.trim(); if (!q) { c.focus(); return avisar('Escribe qué buscas o toca un tema.'); }
-  const m = laIA();
+  const m = iaFuera();
   if (/github\.com\/[\w.-]+\/[\w.-]+/i.test(q)) { if (await traerRepo(q, $('#busca-sk .btn.pri'))) c.form.reset(); return; }
   if (conIA && !iaLista(m)) return prepararIA(m);
   const bs = [...document.querySelectorAll('#busca-sk .btn,#sk-temas .btn')], b = $('#busca-sk .btn' + (conIA ? '[data-buscaia]' : '.pri')), dice = b.textContent;
@@ -581,13 +586,13 @@ async function traerRepo(url, b, quiero = '') {
   const r = await api('skillRevisar', { url, quiero });
   if (b.isConnected) { b.disabled = false; b.textContent = dice; }
   if (!r) return false;
-  const analiza = !r.analisis && !quiero && iaLista();
+  const analiza = !r.analisis && !quiero && iaLista(iaFuera());
   repo = { ...r, quiero: quiero.toLowerCase(), va: analiza };
   verRepo(); if (analiza) analizarRepo();
   return true;
 }
 async function analizarRepo() {
-  const este = repo, m = laIA(); if (!iaLista(m)) return prepararIA(m);
+  const este = repo, m = iaFuera(); if (!iaLista(m)) return prepararIA(m);
   este.va = true; este.error = ''; pintarRepo();
   const r = await api('skillAnalizar', { token: este.token, motor: m, modelos: modelosElegidos() });
   if (!r) este.va = false; else este.analisis = null;
@@ -619,7 +624,7 @@ function filaRepo(x, d) {
     <details data-lee="${esc(x.id)}"><summary>Leer sus instrucciones${x.total > 1 ? ` y ver sus ${x.total} archivos` : ''}</summary><p class="sua chico">Abriendo…</p></details></div>`;
 }
 function pintarRepo() {
-  const r = repo, a = r.va ? null : r.analisis, m = laIA(), ia = esc(NOMBRES[m]), act = D.agente.actual?.repo === r.token ? D.agente.actual : null, cola = !act && enAnalisis(r.token), por = new Map(r.skills.map((x) => [x.id, x]));
+  const r = repo, a = r.va ? null : r.analisis, m = iaFuera(), ia = esc(NOMBRES[m]), act = D.agente.actual?.repo === r.token ? D.agente.actual : null, cola = !act && enAnalisis(r.token), por = new Map(r.skills.map((x) => [x.id, x]));
   const lee = r.total ? `las ${r.total} skills` : 'su explicación', boton = (t, c = '') => `<button type="button" class="btn ${c}" data-analizarepo>${t}</button>`, otra = `<div class="fila">${boton('Volver a analizar', 'llano')}<button type="button" class="btn llano" data-olvidarepo>Olvidar este repositorio</button></div>`;
   pon($('#r-dijo'), r.va ? `<div class="vivo"><i class="pto va"></i><div><b>${cola ? 'En cola' : `${act ? esc(NOMBRES[act.motor]) : ia} está leyendo ${r.total === 1 ? 'la skill' : lee}`}</b><span>${esc(cola ? 'Empieza cuando termine lo actual. Mientras, puedes verlas aquí abajo.' : (act?.actividad || 'Empezando…').replace(/^[`{].*/s, 'Escribiendo lo que encontró…'))}</span></div><button type="button" class="btn" data-detener="skills:repo">${cola ? 'Quitar' : 'Detener'}</button></div>`
     : a ? `<div class="nota sk-dijo"><b>${esc(NOMBRES[a.de] || 'La IA')}</b>${esc(a.respuesta || 'Esto es lo que encontré.')}</div>`
@@ -914,26 +919,30 @@ const puedeGenerar = (p) => porHacer(p).length > 0 && (p.estado === 'falta-mater
 const elegida = {}, calidad = (p) => elegida[p.id] ?? (p.google?.calidad && p.externos.some((x) => esFlow(x) && x.archivo) ? p.google.calidad : localStorage.getItem('panel-calidad') === 'mejor' ? 'mejor' : 'barato');
 // Lo que cuesta un clip en tu cuenta; antes de haberlo leído, una cifra aproximada.
 const precioClip = (k) => { const l = D.agente.google.precios.map((x) => x.costo).filter(Number.isFinite); return l.length ? Math[k === 'mejor' ? 'max' : 'min'](...l) : { barato: 10, mejor: 24 }[k]; };
-const topes = {}, topeDe = (p) => topes[p.id] ?? porHacer(p).filter(esFlow).length * precioClip(calidad(p));
+// Quién hace los clips de este video. Muse cuesta dinero: nunca sale elegido solo, ni por haberlo usado en otro.
+const haceClips = {}, conMuse = (p) => (haceClips[p.id] ?? p.google?.con) === 'muse', dolares = (c) => 'US$' + (c / 100).toFixed(2), rechazo = (p) => (p.google?.con === 'muse' ? 'Muse' : 'Google Flow');
+const topes = {}, topeDe = (p) => topes[p.id] ?? (conMuse(p) ? (p.enMuse.centavos / 100).toFixed(2) : porHacer(p).filter(esFlow).length * precioClip(calidad(p)));
 // Falta la clave gratis de la voz: se conecta una sola vez.
 const sinVoz = (p) => !D.agente.google.voz && porHacer(p).some(esVozGoogle);
 // Clips que Flow rechazó por su contenido y siguen escritos igual.
 const rechazados = (p) => p.rechazados || [], uno = (l, a, b) => (l.length === 1 ? a : b);
 // Google pidió parar: el estudio no insiste, y lo que falta lo hace el usuario o se resuelve sin clips.
-const frenado = (p) => p.estado === 'falta-material' && !!(p.google?.freno || D.agente.google.freno) && porHacer(p).some(esFlow);
+const frenado = (p) => !conMuse(p) && p.estado === 'falta-material' && !!(p.google?.freno || D.agente.google.freno) && porHacer(p).some(esFlow);
 const queHace = (p) => { const l = porHacer(p), v = l.filter(esVozGoogle).length, c = l.length - v; return [v && (v === 1 ? 'la voz' : v + ' voces'), c && (c === 1 ? 'un clip' : c + ' clips')].filter(Boolean).join(' y '); };
 function googleHTML(p, s) {
   const suyas = p.externos.map((x, i) => [x, i]).filter(([x]) => delEstudio(x)); if (!suyas.length) return '';
-  const g = D.agente.google, faltan = porHacer(p), clips = faltan.filter(esFlow).length, toca = !s && puedeGenerar(p), no = rechazados(p), alto = toca && frenado(p);
+  const g = D.agente.google, faltan = porHacer(p), clips = faltan.filter(esFlow).length, toca = !s && puedeGenerar(p), no = rechazados(p), alto = toca && frenado(p), muse = conMuse(p), listo = muse ? g.muse.conectado : g.conectado, e = p.enMuse;
   const conecta = !g.navegador ? `<p class="sua">Falta un navegador compatible. Instala uno y vuelve aquí.</p><div class="fila"><a class="btn" href="https://www.google.com/chrome/" target="_blank" rel="noopener noreferrer">Chrome</a><a class="btn" href="https://brave.com/es/" target="_blank" rel="noopener noreferrer">Brave</a></div>`
     : g.entrando ? `<div class="vivo" data-ojo><i class="pto va"></i><div><b>Conectando con Google</b><span>${esc(g.entrando)}.</span></div></div>`
     : `<p class="sua"><b>Solo la primera vez:</b> conecta tu cuenta de Google. Se abre una ventana de ${esc(g.navegador)} aparte, solo para el estudio. Inicia sesión ahí y ciérrala; el panel nunca ve tu contraseña.</p>${g.aviso ? `<p class="sua" role="status">${esc(g.aviso)}</p>` : ''}`;
   return `<div class="grupo" style="margin-top:16px"><h3>Voz y clips</h3><p class="sua">${alto ? `${clips === 1 ? 'Falta un clip. Súbelo a su recuadro' : `Faltan ${clips} clips. Súbelos a su recuadro`}, pulsa “Ya subí el material” y el video sigue solo.` : faltan.length ? `El estudio genera ${queHace(p)}, guarda cada archivo aquí y sigue con el video. Tú no copias ni subes nada.` : 'El estudio ya lo generó todo y lo guardó aquí.'}</p>
-    ${alto ? `<div class="vivo" data-ojo><i class="pto"></i><div><b>Google pidió parar</b><span>Su ayuda recomienda esperar un poco y apagar la VPN, si usas una. El estudio no insiste sin que tú lo digas. Si no quieres esperar, copia cada texto, haz el clip en Flow con tu navegador de siempre${p.google?.modelo ? ` y el modelo ${esc(p.google.modelo)}` : ''}, y sube aquí el archivo. También puedes pedir que la IA termine el video sin ellos.</span></div></div>` : ''}
-    ${toca && no.length ? `<div class="vivo" data-ojo><i class="pto"></i><div><b>Google Flow rechazó ${uno(no, 'un clip', no.length + ' clips')}</b><span>Es un filtro de Google, no un error del panel. ${uno(no, 'Si lo pides igual, lo normal es que lo vuelva a rechazar', 'Si los pides igual, lo normal es que los vuelva a rechazar')}. Deja que la IA proponga otra forma, o prueba con la otra calidad, que usa un modelo distinto.</span></div></div>` : ''}
-    ${toca && !g.conectado && clips ? conecta : ''}
-    ${toca && (g.conectado || !clips) && sinVoz(p) ? '<div class="vivo" data-ojo><i class="pto"></i><div><b>Falta conectar la voz</b><span>Es gratis, se hace una sola vez y toma dos minutos. Desde entonces el estudio narra todos tus videos solo.</span></div></div>' : ''}
-    ${toca && g.conectado && clips ? `${alto ? `<details class="plegado" style="margin:10px 0 14px" data-clip="probar" ${clipsAbiertos.includes('probar') ? 'open' : ''}><summary>Que el estudio lo intente otra vez</summary>` : ''}<div class="form creditos"><fieldset><legend>Calidad de los clips ${ayuda('calidad')}</legend><div class="seg">${[['barato', 'Más barata'], ['mejor', 'Mejor']].map(([k, t]) => `<label><input type="radio" name="g-calidad" value="${k}" ${k === calidad(p) ? 'checked' : ''}><span>${t} · ${precioClip(k)} créditos por clip</span></label>`).join('')}</div></fieldset>
+    ${alto ? `<div class="vivo" data-ojo><i class="pto"></i><div><b>Google pidió parar</b><span>Su ayuda recomienda esperar un poco y apagar la VPN, si usas una. El estudio no insiste sin que tú lo digas. Si no quieres esperar, copia cada texto, haz el clip en Flow con tu navegador de siempre${p.google?.modelo ? ` y el modelo ${esc(p.google.modelo)}` : ''}, y sube aquí el archivo. También puedes hacerlos con Muse, que es de pago, o pedir que la IA termine el video sin ellos.</span></div></div>` : ''}
+    ${toca && no.length ? `<div class="vivo" data-ojo><i class="pto"></i><div><b>${rechazo(p)} rechazó ${uno(no, 'un clip', no.length + ' clips')}</b><span>Es un filtro de ${p.google?.con === 'muse' ? 'Meta' : 'Google'}, no un error del panel. ${uno(no, 'Si lo pides igual, lo normal es que lo vuelva a rechazar', 'Si los pides igual, lo normal es que los vuelva a rechazar')}. Deja que la IA proponga otra forma${p.google?.con === 'muse' ? '' : ', o prueba con la otra calidad, que usa un modelo distinto'}.</span></div></div>` : ''}
+    ${toca && clips ? `<div class="form" style="margin:14px 0"><fieldset><legend>Quién hace los clips ${ayuda('clipsde')}</legend><div class="seg">${[['flow', 'Google Flow · tus créditos'], ['muse', 'Muse, de Meta · de pago']].map(([k, t]) => `<label><input type="radio" name="g-con" value="${k}" ${(k === 'muse') === muse ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></fieldset></div>` : ''}
+    ${toca && !listo && clips ? (muse ? `<p class="sua"><b>Solo la primera vez:</b> conecta Muse con una clave de tu cuenta de Meta. Meta cobra ${g.muse.centavos} centavos de dólar por segundo de video. Conectarla no cuesta nada, y aquí tú pones el máximo de cada video.</p>` : conecta) : ''}
+    ${toca && (listo || !clips) && sinVoz(p) ? '<div class="vivo" data-ojo><i class="pto"></i><div><b>Falta conectar la voz</b><span>Es gratis, se hace una sola vez y toma dos minutos. Desde entonces el estudio narra todos tus videos solo.</span></div></div>' : ''}
+    ${toca && listo && clips && muse ? `<div class="form creditos"><label class="campo"><span>Máximo que puede gastar, en dólares ${ayuda('topemuse')}</span><input id="g-tope" type="number" min="${e.clips ? '0.01' : '0'}" max="200" step="0.01" inputmode="decimal" value="${esc(topeDe(p))}"><small>${e.clips ? `${e.clips === 1 ? 'Un clip' : e.clips + ' clips'}, ${e.segundos} segundos: ${dolares(e.centavos)}. ` : ''}${e.pagados ? `${e.pagados === 1 ? 'Un clip ya está pedido y pagado: solo falta recogerlo.' : e.pagados + ' clips ya están pedidos y pagados: solo falta recogerlos.'} ` : ''}${p.muse?.gastado ? `Este video ya lleva ${dolares(p.muse.gastado)}. ` : ''}${faltan.length > clips ? 'La voz es gratis.' : ''}</small></label></div><p class="sua chico ritmo">${clips === 1 ? 'Tarda' : 'Los hace de uno en uno. Cada uno tarda'} de 1 a 4 minutos y sale en 720p. Puedes seguir usando la computadora.</p>` : ''}
+    ${toca && listo && clips && !muse ? `${alto ? `<details class="plegado" style="margin:10px 0 14px" data-clip="probar" ${clipsAbiertos.includes('probar') ? 'open' : ''}><summary>Que el estudio lo intente otra vez</summary>` : ''}<div class="form creditos"><fieldset><legend>Calidad de los clips ${ayuda('calidad')}</legend><div class="seg">${[['barato', 'Más barata'], ['mejor', 'Mejor']].map(([k, t]) => `<label><input type="radio" name="g-calidad" value="${k}" ${k === calidad(p) ? 'checked' : ''}><span>${t} · ${precioClip(k)} créditos por clip</span></label>`).join('')}</div></fieldset>
       <label class="campo"><span>Máximo de créditos que puede gastar ${ayuda('tope')}</span><input id="g-tope" type="number" min="1" max="5000" step="1" inputmode="numeric" value="${topeDe(p)}"><small>${g.saldo === null ? '' : `Te quedan ${g.saldo}. `}${faltan.length > clips ? 'La voz es gratis.' : ''}</small></label></div>${alto ? '' : `<p class="sua chico ritmo">${clips === 1 ? 'Tarda' : 'Los pide de uno en uno, con una pausa entre ellos para no ir más rápido de lo que Google permite. Tarda'} unos ${g.tardan[Math.min(clips, g.tardan.length) - 1]} minutos, y puedes seguir usando la computadora. ${ayuda('ritmo')}</p>`}${alto ? `<div class="fila"><button class="btn" data-generar="${esc(p.id)}">Probar otra vez</button><span class="sua chico">Pide un solo clip ${g.libre > Date.now() + 60000 ? esc(aLas(g.libre)) : 'ahora'} y, si sale bien, sigue con los demás, con unos minutos entre cada uno. Si Google vuelve a avisar, se detiene ahí.</span></div></details>` : ''}` : ''}
     <div class="lista">${suyas.map(([x, i]) => clipHTML(p, x, i)).join('')}</div></div>`;
 }
@@ -946,6 +955,16 @@ function verVoz(volver = '') {
       <li><label class="campo"><span>Pégala aquí</span><input name="clave" type="password" autocomplete="off" spellcheck="false" maxlength="300" required></label></li></ol>
     <p class="sua chico">Se guarda solo en esta computadora: las IAs no pueden leerla y nunca se publica. Para que la voz sea siempre gratis, no actives la facturación (“Set up billing”) en esa página.</p>
     <div class="fila"><button class="btn pri">Guardar y probar</button>${si ? '<button type="button" class="btn llano peligro" data-quitavoz>Quitar la clave</button>' : ''}</div></form>`, true);
+}
+// La clave de Muse, igual que la de la voz. No hace una prueba, porque costaría dinero.
+function verMuse(volver = '') {
+  const { conectado: si, centavos } = D.agente.google.muse;
+  mostrar(`<form class="dlg form" data-clavemuse="${esc(volver)}"><div>${volver ? `<button type="button" class="btn llano cierra" data-peticion="${esc(volver)}">Volver</button>` : CERRAR.replace('<button', '<button type="button"')}<h2>${si ? 'Los clips de Muse' : 'Conectar Muse'}</h2><p class="sua">${si ? 'Está conectado. Solo necesitas esto para cambiar la clave.' : `Es el generador de video de Meta. Cobra ${centavos} centavos de dólar por segundo: un clip de 8 segundos sale en ${dolares(8 * centavos)}, sin contar impuestos. Conectarlo no cuesta nada.`}</p>${si ? '' : `<p class="sua"><b>Es nuevo y todavía no se ha probado con una cuenta real.</b> Empieza con un solo clip: pon ${dolares(8 * centavos)} de máximo y se detendrá ahí.</p>`}</div>
+    <ol class="pasos"><li><b>Entra en la página de Meta para programadores</b> con tu cuenta y pon ahí tu forma de pago.<div class="fila"><a class="btn" href="https://dev.meta.ai/" target="_blank" rel="noopener noreferrer">Abrir la página</a></div></li>
+      <li>En <b>API keys</b>, pulsa <b>Create API key</b> y <b>copia la clave</b>. Solo se ve una vez.</li>
+      <li><label class="campo"><span>Pégala aquí</span><input name="clave" type="password" autocomplete="off" spellcheck="false" maxlength="420" required></label></li></ol>
+    <p class="sua chico">Se guarda solo en esta computadora: las IAs no pueden leerla y nunca se publica. Meta guarda 30 días cada video terminado; los textos y las imágenes que envías también llegan a sus servidores.</p>
+    <div class="fila"><button class="btn pri">Guardar y comprobar</button>${si ? '<button type="button" class="btn llano peligro" data-quitamuse>Quitar la clave</button>' : ''}</div></form>`, true);
 }
 function vozLista(r, volver) {
   mostrar(`<div class="dlg">${CERRAR}<h2>${r.muestra ? 'La voz ya funciona' : 'La clave quedó guardada'}</h2><p class="sua">${r.muestra ? 'Así suena. Cada video puede usar una voz distinta.' : `La clave es buena, pero la prueba no salió: ${esc(r.aviso)}`}</p>${r.muestra ? `<audio controls autoplay src="${esc(media(r.muestra))}&amp;t=${Date.now()}" style="width:100%;margin-top:16px"></audio>` : ''}
@@ -972,17 +991,17 @@ function verFlow(id, i) {
     <div class="fila"><button class="btn pri" ${D.agente.chrome && listos.length ? '' : 'disabled'}>${voz ? 'Generar la voz' : 'Generar y gastar mis créditos'}</button></div></form>`, true);
 }
 function clipHTML(p, x, i) {
-  const nom = String(x.herramienta || 'Herramienta externa'), url = EXTERNAS[nom.toLowerCase()];
+  const pide = String(x.herramienta || 'Herramienta externa'), url = EXTERNAS[pide.toLowerCase()], nom = esFlow(x) && (x.archivo ? /\/muse-[^/]*$/.test(x.archivo) : conMuse(p)) ? 'Muse' : pide;
   const etqNav = (D.agente.navegadores || []).length === 1 ? 'Generar con mi ' + D.agente.navegadores[0].nombre : 'Generar con mi navegador';
   const suya = delEstudio(x), va = clipEnMarcha(p, i), id = esc(p.id), f = x.archivo || '';
   const zona = () => zonaHTML({ destino: 'externo', marca: p.marca, id: p.id, indice: i, varios: false, texto: 'Subir aquí', sub: 'Arrastra el archivo' });
   const texto = `${x.indicaciones ? `<p class="sua chico" style="margin-top:4px">${esc(x.indicaciones)}</p>` : ''}${x.prompt ? `<pre>${esc(x.prompt)}</pre>` : ''}
-    <div class="fila" style="margin-top:8px">${x.prompt ? `<button class="btn" data-copiarclip="${i}" data-id="${id}">Copiar texto</button>` : ''}${url && !f ? `<a class="btn" href="${url}" target="_blank" rel="noopener noreferrer">Abrir ${esc(nom)}</a>` : ''}${suya && !f && !va && p.estado === 'falta-material' && !(esFlow(x) && frenado(p)) ? `<button class="btn" data-verflow="${i}" data-id="${id}">${esc(etqNav)}</button>` : ''}</div>`;
+    <div class="fila" style="margin-top:8px">${x.prompt ? `<button class="btn" data-copiarclip="${i}" data-id="${id}">Copiar texto</button>` : ''}${url && !f ? `<a class="btn" href="${url}" target="_blank" rel="noopener noreferrer">Abrir ${esc(pide)}</a>` : ''}${suya && !f && !va && p.estado === 'falta-material' && !(esFlow(x) && (frenado(p) || conMuse(p))) ? `<button class="btn" data-verflow="${i}" data-id="${id}">${esc(etqNav)}</button>` : ''}</div>`;
   const visto = /\.(mp3|wav|m4a|ogg)$/i.test(f) ? `<audio controls preload="metadata" src="${esc(media(f))}"></audio>` : /\.(mp4|mov|webm|m4v)$/i.test(f) ? `<video controls playsinline preload="none" poster="${esc(mini(f))}" src="${esc(media(f))}"></video>` : `<img src="${esc(mini(f))}" alt="">`;
   // Lo que hace el estudio enseña solo su estado; el texto y la forma manual quedan plegados para quien los quiera.
   return `<div class="ext"><div><b>${i + 1}. ${esc(x.titulo || 'Clip')}</b> <span class="sua chico">${esc([nom, x.formato, x.duracion].filter(Boolean).join(' · '))}</span>
     ${suya ? `<details class="plegado" data-clip="${i}" ${clipsAbiertos.includes(String(i)) ? 'open' : ''}><summary>${f || va ? 'Ver el texto' : 'Ver el texto, o hacerlo yo'}</summary>${texto}${f || va ? '' : zona()}</details>` : texto}</div>
-    <div>${f ? `${visto}<p class="chico" style="overflow-wrap:anywhere;margin-top:6px">${esc(f.split('/').pop())}</p>${situacion(p.id) ? '' : `<button class="btn llano" data-quitarclip="${i}" data-id="${id}">${suya ? 'Repetir' : 'Cambiar'}</button>`}` : va ? `<span class="chip">${esc(va)}</span>` : suya ? `<span class="chip nar">${rechazados(p).includes(i) ? 'Flow lo rechazó' : 'Por generar'}</span>` : zona()}</div></div>`;
+    <div>${f ? `${visto}<p class="chico" style="overflow-wrap:anywhere;margin-top:6px">${esc(f.split('/').pop())}</p>${situacion(p.id) ? '' : `<button class="btn llano" data-quitarclip="${i}" data-id="${id}">${suya ? 'Repetir' : 'Cambiar'}</button>`}` : va ? `<span class="chip">${esc(va)}</span>` : suya ? `<span class="chip nar">${rechazados(p).includes(i) ? rechazo(p).split(' ').at(-1) + ' lo rechazó' : 'Por generar'}</span>` : zona()}</div></div>`;
 }
 let clipsAbiertos = [];
 let medio = null; // prueba que se está viendo dentro de la petición
@@ -1003,11 +1022,11 @@ function verPeticion(id) {
   const s = situacion(id), alto = abierta === id ? $('#dlg').scrollTop : 0, B = (k, t, c = 'pri') => `<button class="btn ${c}" data-${k}="${esc(id)}">${t}</button>`;
   // Una sola pulsación: aprueba, genera la voz y los clips, y el video sigue solo.
   const guion = p.propuesta === 'guion', freno = frenado(p), no = p.estado === 'falta-material' && rechazados(p).length, tuyos = p.externos.map((x, i) => [x, i]).filter(([x]) => !delEstudio(x));
-  const clips = porHacer(p).some(esFlow), generar = !puedeGenerar(p) ? '' : clips && !D.agente.google.conectado ? (D.agente.google.entrando || !D.agente.google.navegador ? '' : B('conectar', 'Conectar con Google'))
-    : sinVoz(p) ? B('conectavoz', 'Conectar la voz') + (clips ? B('generar', 'Generar solo los clips', '') : '')
+  const clips = porHacer(p).some(esFlow), hasta = clips && conMuse(p) && p.enMuse.clips ? (x) => `<span>${x} · hasta <b class="hasta">${dolares(topeDe(p) * 100)}</b></span>` : (x) => x, generar = !puedeGenerar(p) ? '' : clips && conMuse(p) && !D.agente.google.muse.conectado ? B('conectamuse', 'Conectar Muse') : clips && !conMuse(p) && !D.agente.google.conectado ? (D.agente.google.entrando || !D.agente.google.navegador ? '' : B('conectar', 'Conectar con Google'))
+    : sinVoz(p) ? B('conectavoz', 'Conectar la voz') + (clips ? B('generar', hasta('Generar solo los clips'), '') : '')
     : freno ? '' // va plegado, junto a los clips
-    : no ? B('generar', uno(rechazados(p), 'Pedirlo otra vez', 'Pedirlos otra vez'), '')
-    : B('generar', p.estado === 'falta-material' ? 'Generar y seguir' : guion ? 'Aprobar y generar todo' : 'Generar y rehacer la prueba');
+    : no ? B('generar', hasta(uno(rechazados(p), 'Pedirlo otra vez', 'Pedirlos otra vez')), '')
+    : B('generar', hasta(p.estado === 'falta-material' ? 'Generar y seguir' : guion ? 'Aprobar y generar todo' : 'Generar y rehacer la prueba'));
   const principal = s ? B('detener', s === 'cola' ? 'Quitar de la cola' : 'Detener', '')
     : p.reanuda ? (p.reanuda.turno?.material ? '' : B('empezar', 'Continuar ya')) + B('detener', 'No seguir', '')
     : { nueva: B('empezar', 'Empezar ya'), 'en-proceso': B('empezar', 'Continuar'), 'por-aprobar': (generar || (puedeGenerar(p) ? '' : B('aprobar', 'Aprobar y continuar'))) + B('corregir', 'Pedir cambios', '') + (puedeGenerar(p) ? B('aprobar', guion ? 'Aprobar sin generar' : 'Aprobar así', 'llano') : ''), 'falta-material': freno ? generar + B('materiallisto', 'Terminar sin esos clips', '') : no ? B('materiallisto', 'Que la IA lo resuelva') + generar : generar + B('materiallisto', puedeGenerar(p) ? 'Seguir sin eso' : 'Ya subí el material', generar ? 'llano' : 'pri'), lista: B('corregir', 'Pedir cambios') }[p.estado];
@@ -1300,19 +1319,22 @@ const ACCIONES = {
   async materiallisto(v) {
     const p = D.peticiones.find((x) => x.id === v), faltan = p.externos.map((x, i) => (x.archivo ? 0 : i + 1)).filter(Boolean), alto = frenado(p), no = alto ? [] : rechazados(p).map((i) => `«${p.externos[i].titulo || 'Clip ' + (i + 1)}»`);
     if (!no.length && !alto && faltan.length === p.externos.length && faltan.length && !nota()) return avisar('Sube al menos un archivo, o escribe cómo quieres seguir.');
-    if (await api('cambiar', { id: v, estado: 'en-proceso', nota: [no.length ? `Flow rechazó ${no.join(', ')} por su contenido. Propón cómo resolverlo.` : alto ? 'Google pidió parar. Propón cómo terminar el video sin los clips que faltan.' : 'Material subido.', faltan.length ? `${no.length || alto ? 'Falta generar' : 'No pude generar'}: ${faltan.join(', ')}.` : '', nota()].filter(Boolean).join(' ') })) await seguir(v);
+    if (await api('cambiar', { id: v, estado: 'en-proceso', nota: [no.length ? `${rechazo(D.peticiones.find((x) => x.id === v)).split(' ').at(-1)} rechazó ${no.join(', ')} por su contenido. Propón cómo resolverlo.` : alto ? 'Google pidió parar. Propón cómo terminar el video sin los clips que faltan.' : 'Material subido.', faltan.length ? `${no.length || alto ? 'Falta generar' : 'No pude generar'}: ${faltan.join(', ')}.` : '', nota()].filter(Boolean).join(' ') })) await seguir(v);
   },
   empezar: (v) => empezar(v),
   conectar: async () => { if (await api('conectar', {})) avisar('Inicia sesión en la ventana que se abrió y ciérrala al terminar.'); },
   conectavoz: (v) => verVoz(v),
   quitavoz: async () => { if (await api('vozQuitar', {})) { avisar('Clave quitada de esta computadora.'); $('#dlg').close(); } },
+  conectamuse: (v) => verMuse(v),
+  quitamuse: async () => { if (await api('museQuitar', {})) { avisar('Clave quitada de esta computadora.'); $('#dlg').close(); } },
   async generar(v) {
     if (!elegido().listo) return instalar();
     if (sinModelo()) { verModelos('opencode'); return avisar('Elige un modelo de OpenCode y vuelve a pulsar el botón.'); }
     const caja = $('#g-tope'); if (caja && !caja.reportValidity()) return;
-    const r = await api('material', { id: v, nota: nota(), tope: Number(caja?.value || 0), calidad: calidad(D.peticiones.find((x) => x.id === v)), sigue: quienTrabaja() });
+    const p = D.peticiones.find((x) => x.id === v), muse = conMuse(p), tope = Number(caja?.value || 0);
+    const r = await api('material', { id: v, nota: nota(), con: muse ? 'muse' : 'flow', tope: muse ? Math.round(tope * 100) : tope, calidad: calidad(p), sigue: quienTrabaja() });
     if (!r) return;
-    delete topes[v]; if ($('#nota')) $('#nota').value = '';
+    delete topes[v]; delete haceClips[v]; if ($('#nota')) $('#nota').value = '';
     avisar(r.espera ? 'En cola: empieza cuando termine lo actual.' : 'El estudio ya está en ello. Puedes seguir usando la PC.'); verPeticion(v);
   },
   detener: async (v) => { if (await api('detener', { id: v })) { avisar('Detenida.'); if (abierta === v) verPeticion(v); } },
@@ -1362,6 +1384,11 @@ document.addEventListener('submit', async (e) => {
   else if ('clavevoz' in d) {
     const b = $('.btn.pri', f), dice = b.textContent; b.disabled = true; b.textContent = 'Probando…';
     const r = await api('vozConectar', { clave: f.clave.value }); if (r) { avisar('Voz conectada.'); return vozLista(r, d.clavevoz); }
+    b.disabled = false; b.textContent = dice; f.clave.select();
+  }
+  else if ('clavemuse' in d) {
+    const b = $('.btn.pri', f), dice = b.textContent; b.disabled = true; b.textContent = 'Comprobando…';
+    if (await api('museConectar', { clave: f.clave.value })) { avisar('Muse conectado.'); await cargar(); return d.clavemuse ? verPeticion(d.clavemuse) : $('#dlg').close(); }
     b.disabled = false; b.textContent = dice; f.clave.select();
   }
   else if ('flow' in d) {
@@ -1442,6 +1469,7 @@ document.addEventListener('change', async (e) => {
     return;
   }
   const z = e.target.type === 'file' && e.target.closest('.zona'); if (z) return recibir(z, [...e.target.files]);
+  if (e.target.name === 'g-con') { haceClips[abierta] = e.target.value; delete topes[abierta]; verPeticion(abierta); return $('#dlg [name=g-con]:checked')?.focus(); }
   if (e.target.name === 'g-calidad') { localStorage.setItem('panel-calidad', elegida[abierta] = e.target.value); delete topes[abierta]; return verPeticion(abierta); }
   const id = e.target.dataset.estado; if (id && await api('cambiar', { id, estado: e.target.value })) avisar('Estado actualizado.'); });
 document.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.target.closest('.marco')?.classList.add('falla'); }, true);
@@ -1449,7 +1477,7 @@ document.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.ta
 $('#dlg').addEventListener('close', () => { if ($('#dlg').open) return; if (repo) soltarRepo(); $('#dlg').innerHTML = ''; abierta = null; });
 $('#buscar').addEventListener('input', () => { limite = PAGINA; if (vista === 'guia') { detalle = ''; pintarGuia(); } else if (vista === 'virales') pintarVirales(); else if (vista === 'skills') pintarSkills(); else pintarLista(); });
 document.addEventListener('input', (e) => {
-  if (e.target.id === 'g-tope') topes[abierta] = e.target.value;
+  if (e.target.id === 'g-tope') { topes[abierta] = e.target.value; const b = $('#dlg .hasta'); if (b) b.textContent = dolares(e.target.value * 100); }
   if (e.target.id !== 'oc-busca') return;
   const q = e.target.value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[-_]/g, ' ').trim();
   let hay = false;

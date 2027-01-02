@@ -11,8 +11,10 @@
 /skills-apagadas/
 /panel/cache/
 /panel/registros/
-# Tu sesión de Google y tu clave de voz
+# Tu sesión de Google y tus claves de voz y de Muse
 /.navegador/
+# El candado que el panel le pone a Muse mientras trabaja
+/.muse/
 # Lo que descarga el instalador
 /node_modules/
 /.venv/

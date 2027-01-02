@@ -43,6 +43,10 @@ jobs:
         run: node pruebas/enlaces.mjs
       - name: Descargas y créditos de Google Flow, con avisos simulados
         run: node pruebas/descargas.mjs
+      - name: Muse como IA, con un programa simulado
+        run: node pruebas/muse.mjs
+      - name: Clips y dinero de Muse, con una Meta simulada
+        run: node pruebas/clips-muse.mjs
       - name: Sacar un video de verdad
         run: node pruebas/render.mjs
       - name: Instalar lo opcional, el creador de efectos de sonido

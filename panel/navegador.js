@@ -2,7 +2,8 @@
 // Google Flow. No ve ni toca tus otras ventanas. Es un programa: cuenta lo que hace, una línea JSON por paso.
 //   node panel/navegador.js entrar                 abre la ventana para que inicies sesión (una sola vez)
 //   node panel/navegador.js sesion                 comprueba si la sesión sigue abierta
-//   node panel/navegador.js hacer <encargo.json>   hace las voces (voz.js, sin ventana) y los clips, sin pasar del tope de créditos
+//   node panel/navegador.js hacer <encargo.json>   hace las voces (voz.js, sin ventana) y los clips, sin pasar del tope autorizado
+// Si el usuario eligió Muse para los clips, los hace muse.js y tampoco se abre la ventana.
 // Busca los botones por su icono, que es igual en todos los idiomas. Si Google cambia la página, para y lo dice: nunca pulsa a ciegas.
 const fs = require('fs');
 const path = require('path');
@@ -400,7 +401,7 @@ async function tanda(E, cosas, ventana, pausa = 5000) {
       else if (e.todo) alto = { motivo: e.entrar ? 'No lo pedí, porque el clip anterior no se pudo descargar.' : e.message };
       // Un tropiezo se intenta una vez más, al final: mientras, Flow devuelve los créditos. Un rechazo por el contenido no se repite, porque
       // antes hay que cambiar el clip; y uno que ya está pagado, nunca.
-      const rechazo = !alto && porContenido(e.message);
+      const rechazo = !alto && (e.rechazo ?? porContenido(e.message));
       if (!alto && !rechazo && !e.pagado && !repetidos.has(c.indice)) {
         repetidos.add(c.indice); cosas.push(c);
         cuenta({ paso: `${c.titulo}: lo intento otra vez al final`, indice: c.indice, gastado: gastado(E) });
@@ -445,13 +446,14 @@ async function hacer() {
   const clips = E.cosas.filter((c) => c.tipo === 'clip');
   const termina = async () => { if (transcritas.length) { cuenta({ paso: 'Anoto en qué segundo cae cada palabra' }); await Promise.all(transcritas); } cuenta({ listo: true }); };
   if (!clips.length) return termina();
-  // Después de un aviso de Google la espera es larga: se deja para luego y, mientras, el panel puede trabajar en otros videos.
-  const turno = () => ritmo.turno(apuntado()), { a } = turno();
-  if (a - Date.now() > ritmo.CALMA) { cuenta({ espera: a }); return termina(); }
   // Un clip que toma su imagen de otro va siempre después de ese.
   const cosas = [], puestos = new Set();
   const pon = (c) => { if (!c || puestos.has(c)) return; puestos.add(c); for (const x of c.imagenes || []) pon(clips.find((k) => k.indice === x.indice)); cosas.push(c); };
   clips.forEach(pon);
+  if (E.con === 'muse') { const muse = require('./muse'); await tanda(E, cosas, muse(RAIZ).ventana(E, { cuenta, imagenDe }), muse.PAUSA); return termina(); }
+  // Después de un aviso de Google la espera es larga: se deja para luego y, mientras, el panel puede trabajar en otros videos.
+  const turno = () => ritmo.turno(apuntado()), { a } = turno();
+  if (a - Date.now() > ritmo.CALMA) { cuenta({ espera: a }); return termina(); }
   await aguarda({ turno, viva: () => true }, cosas[0]);
   const b = await abrir();
   try {

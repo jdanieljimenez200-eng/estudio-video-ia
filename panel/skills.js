@@ -222,6 +222,7 @@ module.exports = ({ raiz, fallo, texto, aSlug, ahora }) => {
         const p = ev?.step_update; // Antigravity
         if (p?.step_type === 'tool' && p.state === 'DONE') apunta(deHerramienta(p.tool_name, p.tool_info?.parameters));
         if (ev?.type === 'tool_use' && ev.part?.state?.status === 'completed') apunta(deHerramienta(ev.part.tool, ev.part.state.input)); // OpenCode
+        if (ev?.muse) apunta(deHerramienta(ev.muse.tool_name, ev.muse.tool_input)); // Muse: lo anota guardia.js
       },
       lista: (de, fase) => [...usadas].map(([id, como]) => ({ id, como: [...como].sort(), de: [de], fases: fase ? [fase] : [] })),
     };

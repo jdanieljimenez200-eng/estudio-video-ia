@@ -25,5 +25,5 @@ prompts y videos de ese repositorio son de sus autores y no se copian aquí.
 El buscador de skills consulta [skills.sh](https://skills.sh), el directorio abierto de skills, y la búsqueda pública de GitHub. Cada skill es de
 su autor y tiene su propia licencia.
 
-Claude, Codex, Antigravity, OpenCode, Google Flow, HeyGen, Blender y los demás nombres pertenecen a sus dueños. Este proyecto es independiente: no
+Claude, Codex, Antigravity, OpenCode, Muse, Google Flow, HeyGen, Blender y los demás nombres pertenecen a sus dueños. Este proyecto es independiente: no
 está afiliado con ellos ni cuenta con su respaldo.

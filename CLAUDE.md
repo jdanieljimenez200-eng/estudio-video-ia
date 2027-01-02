@@ -128,10 +128,11 @@ Si no te arrancó el panel (`modo-panel`), anota también qué skills abriste, e
 Nunca borres, muevas, renombres ni modifiques nada en `entrada/`. Solo se lee. Cualquier conversión,
 recorte o extracción de audio se escribe en `proyectos/` o `borradores/`.
 
-### 8b. La voz y los clips de Google
-El panel genera solo la voz (`panel/voz.js`, gratis) y los clips de Google Flow (`panel/navegador.js`), dentro del tope de créditos que el
-usuario autoriza. Los agentes no abren esas páginas ni ejecutan esos programas: dejan `externos` bien escrito (`peticiones.md`, sección 4).
-`.navegador/` guarda la sesión de Google y la clave de voz del usuario: **nunca** la abras, leas, copies ni borres.
+### 8b. La voz y los clips de Google o de Muse
+El panel genera solo la voz (`panel/voz.js`, gratis) y los clips de Google Flow (`panel/navegador.js`) o, si el usuario lo elige, de Muse
+(`panel/muse.js`, de pago), dentro del máximo que el usuario autoriza. Los agentes no abren esas páginas ni ejecutan esos programas: dejan
+`externos` bien escrito (`peticiones.md`, sección 4).
+`.navegador/` guarda la sesión de Google y las claves de voz y de Muse del usuario: **nunca** la abras, leas, copies ni borres.
 
 ### 9. Aprendizajes
 Cuando el usuario corrija algo que aplica a futuro ("más grande", "sin rebotes"), propón anotarlo en

@@ -47,7 +47,7 @@ const GUIA = [
 </ul>` },
 
 { id: 'otras-ias', titulo: 'Usar cualquier otra IA', html: `
-<p>En “Trabajar con” hay cuatro opciones. Claude, Codex y Antigravity usan su propia cuenta. <b>OpenCode</b> es la puerta a las demás: OpenRouter, DeepSeek, modelos de tu computadora con Ollama o LM Studio, y muchas más.</p>
+<p>En “Trabajar con” hay cinco opciones. Claude, Codex, Antigravity y Muse usan su propia cuenta. <b>OpenCode</b> es la puerta a las demás: OpenRouter, DeepSeek, modelos de tu computadora con Ollama o LM Studio, y muchas más.</p>
 <ol class="pasos">
 <li>Elige OpenCode y pulsa “Activarlo”. Son dos comandos que se pegan una sola vez.</li>
 <li>Pulsa “Elegir modelo de OpenCode” y busca el tuyo.</li>
@@ -125,7 +125,7 @@ const GUIA = [
 </ul>
 <p>Blender es opcional: descarga unos 400 MB y ocupa 1 GB. En “Revisar mi equipo” verás si lo tienes. Sin él, la opción no aparece y lo demás funciona igual.</p>` },
 
-{ id: 'externos', titulo: 'Google Flow y otras herramientas externas', html: `
+{ id: 'externos', titulo: 'Google Flow, Muse y otras herramientas externas', html: `
 <p>A veces un video necesita una toma que no se resuelve con gráficos: un personaje animado, una persona caminando, un producto en una escena real. El estudio la genera solo en <b>Google Flow</b> y sigue con el video.</p>
 <blockquote><b>No se gasta nada sin tu permiso.</b> Antes ves cuántos clips son, cuánto cuesta cada uno y cuántos créditos te quedan. Tú pones un máximo y el estudio nunca lo pasa.</blockquote>
 <h3>Qué haces tú</h3>
@@ -135,6 +135,15 @@ const GUIA = [
 <li>Pulsa “Aprobar y generar todo”. Puedes seguir usando la computadora.</li>
 </ol>
 <p>El estudio pide los clips a Flow <b>de uno en uno</b>, los descarga y los guarda en la petición. Cada uno tarda unos dos minutos, y antes del siguiente hace una pausa de 2 a 5 para no ir más rápido de lo que Google permite: seis clips llevan unos 20 minutos. Después la IA arma el video y te avisa cuando la prueba esté lista.</p>
+<h3>Hacer los clips con Muse</h3>
+<p><b>Muse</b> es el generador de video de Meta y es otra forma de hacer los mismos clips. Sirve sobre todo cuando Google pide parar o se te acaban los créditos. Lo eliges en cada video, en “Quién hace los clips”; si no lo tocas, los hace Google Flow.</p>
+<ul>
+<li><b>Cuesta dinero, no créditos.</b> Meta cobra 8 centavos de dólar por segundo (precio de enero de 2027): cuatro clips de 8 segundos son US$2.56, sin contar impuestos. Meta no deja poner un tope de gasto en su página; lo pones aquí, en cada video, y el estudio nunca lo pasa.</li>
+<li><b>Se conecta una sola vez</b> con una clave de tu cuenta de Meta: <button class="btn" data-conectamuse>Conectar Muse</button></li>
+<li><b>Si algo se corta, no pagas dos veces.</b> El estudio recuerda los clips que ya pidió y los recoge cuando vuelvas a intentarlo. Si el corte llega justo al pedir uno, no puede saber si entró: lo cuenta como gastado y te avisa para que mires antes en la página de Meta.</li>
+<li><b>Sale en 720p</b>, como varios de los de Flow. Un video 4:5 se pide en 3:4 y se recorta un poco.</li>
+<li><b>Es nuevo y aún no se ha probado con una cuenta real.</b> Empieza con un solo clip: pon US$0.64 de máximo y se detendrá después de uno de 8 segundos.</li>
+</ul>
 <h3>Cuándo te necesita</h3>
 <ul>
 <li><b>Google pide comprobar que eres una persona, o aceptar algo.</b> El panel te avisa y espera. Resuélvelo en la ventana del estudio: eso nunca lo hace por ti.</li>
@@ -164,7 +173,8 @@ const GUIA = [
 <tr><td>Claude</td><td>Claude Code instalado y con sesión iniciada</td></tr>
 <tr><td>Antigravity</td><td>Antigravity CLI instalado y con sesión iniciada</td></tr>
 <tr><td>Codex</td><td>La app de Codex y sesión con tu cuenta de ChatGPT. Aún no se ha probado haciendo un video completo</td></tr>
-<tr><td>OpenCode</td><td>OpenCode instalado y un modelo elegido. Mira “Usar cualquier otra IA”</td></tr></table></div>
+<tr><td>OpenCode</td><td>OpenCode instalado y un modelo elegido. Mira “Usar cualquier otra IA”</td></tr>
+<tr><td>Muse</td><td>Muse Code, de Meta, instalado y con una suscripción suya. Aún no se ha probado con una cuenta real. Las skills de otras personas las busca y las revisa otra de tus IAs</td></tr></table></div>
 <p>Cada uno gasta del plan de su propia cuenta, solo cuando pulsas un botón que lo pone a trabajar. Construir un video gasta bastante más que un guion.</p>
 <p>Trabajan con revisión automática de permisos. Si algo se bloquea, no lo fuerzan: te lo explican en la petición.</p>` },
 

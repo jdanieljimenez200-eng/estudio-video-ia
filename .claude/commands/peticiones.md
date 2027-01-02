@@ -75,7 +75,8 @@ propuso en esa petición** (lo hayas propuesto tú u otro agente), nada más: si
 Una nota `de: "usuario"` que empiece por "Cambios:" es una corrección: aplícala, no es una aprobación.
 
 ## 4. Voz, clips y otro material (`externos`)
-El estudio genera **solo** la voz de Google (gratis) y los clips de Google Flow, cuando el usuario autoriza los créditos en el panel.
+El estudio genera **solo** la voz de Google (gratis) y los clips de Google Flow, cuando el usuario autoriza los créditos en el panel. El usuario
+puede elegir que esos mismos clips los haga Muse, de Meta, que cuesta dinero: tú escribe siempre `"Google Flow"` y no lo propongas como gratis.
 Tu trabajo es dejar bien escrita la lista `externos`. Nunca abras esas páginas, ni ejecutes `panel/navegador.js` o `panel/voz.js`,
 ni leas `.navegador/`: ahí están la sesión de Google y la clave de voz del usuario.
 
@@ -111,7 +112,7 @@ guion, genera todo y el video sigue solo. En la nota di cuántos clips son y par
 - **Si un clip salió mal** y se notará en el video (caras o ropa que cambian, manos deformes, algo que no se pidió): corrige su `prompt`, deja su
   `archivo` en `""`, explica en una nota qué falló y pon `falta-material`. El panel lo repite solo si queda algo de los créditos autorizados;
   si no, le pregunta al usuario. Una repetición por clip, no más.
-- **Si Flow rechazó un clip por su contenido** (lo dice la nota de `google`), pedirlo igual da lo mismo. La primera vez el panel te llama con
+- **Si Flow o Muse rechazó un clip por su contenido** (lo dice la nota de `google`), pedirlo igual da lo mismo. La primera vez el panel te llama con
   `fase=arreglo` para que lo corrijas, y él lo pide otra vez sin preguntar, dentro del máximo que autorizó el usuario. Compáralo con los que sí salieron:
   - Si la escena y los personajes son propios, el filtro puede haber confundido a un personaje animado con otro conocido. Si llevaba imagen de
     referencia, quítala: ya pasó, y la misma escena sin ella sí salió. Describe entero a cada personaje y lugar, con las mismas palabras que en un

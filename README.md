@@ -64,6 +64,7 @@ Elige una marca y el panel cambia con ella. Su logo, letras, música y tono nunc
 | **Antigravity** | Probado en Windows con videos completos |
 | **OpenCode** (OpenRouter, DeepSeek, Ollama, LM Studio…) | Probado en Windows con un modelo gratuito: guion, video de 6 s y copys. Cada modelo rinde distinto |
 | **Codex** | Conectado. Falta probarlo con una cuenta real |
+| **Muse** (Meta) | Nuevo. Probado solo con simuladores; falta hacerlo con una cuenta real |
 
 También trabajan **en equipo**: una escribe el guion, otra diseña y otra revisa.
 
@@ -85,6 +86,8 @@ Una skill es una receta que la IA lee antes de trabajar: cómo poner subtítulos
   estudio. Se calculan gratis en tu computadora.
 - **Clips de Google Flow.** Personas, lugares y personajes animados. Tú pones el máximo de créditos; el estudio los genera, los descarga y
   sigue con el video.
+- **Clips de Muse, de Meta.** Otra opción para esos clips, de pago: 8 centavos de dólar por segundo de video y tú pones el máximo. Es nueva y
+  todavía no se ha probado con una cuenta real. [Cómo funciona](docs/INSTRUCCIONES.md#los-clips-con-muse).
 - **Sonido profesional.** Efectos en el cuadro exacto, la voz siempre por delante de la música y volumen parejo.
 
 ## Instálalo en 3 pasos
@@ -101,12 +104,12 @@ El instalador revisa qué falta y pregunta antes de instalar cada programa. Otro
 |---|---|
 | Sistema | Windows 10 u 11. Mac y Linux son **experimentales**: la instalación y el video se prueban automáticamente, pero nadie ha revisado el uso diario |
 | Memoria y espacio | 8 GB de memoria, mejor 16, y unos 2 GB libres además de tus videos |
-| Una IA | Cuenta de Claude, ChatGPT (Codex) o Antigravity, o cualquier proveedor de OpenCode |
+| Una IA | Cuenta de Claude, ChatGPT (Codex), Antigravity o Muse, o cualquier proveedor de OpenCode |
 | Programas | Node.js 22, Python 3.10, FFmpeg y Git. El instalador te ayuda con ellos |
 
 ## Qué viene
 
-Habrá actualizaciones. Ahora siguen un botón para actualizar, Codex con cuenta real y el uso diario en Mac y Linux. Está todo en
+Habrá actualizaciones. Ahora siguen un botón para actualizar, Codex y Muse con cuentas reales y el uso diario en Mac y Linux. Está todo en
 [Novedades](docs/NOVEDADES.md). Para recibir un aviso con cada versión, pulsa **Watch → Custom → Releases** arriba en esta página.
 
 ## Preguntas frecuentes
@@ -114,8 +117,8 @@ Habrá actualizaciones. Ahora siguen un botón para actualizar, Codex con cuenta
 <details>
 <summary><b>¿De verdad es gratis?</b></summary>
 <br>
-El estudio sí, sin cuentas ni suscripciones. La IA que uses gasta de tu plan o de tu saldo, y algunas voces y Google Flow también
-pueden tener costo. <a href="docs/INSTRUCCIONES.md#cuánto-cuesta">Aquí está el detalle</a>.
+El estudio sí, sin cuentas ni suscripciones. La IA que uses gasta de tu plan o de tu saldo, y algunas voces, Google Flow y Muse
+también pueden tener costo. <a href="docs/INSTRUCCIONES.md#cuánto-cuesta">Aquí está el detalle</a>.
 </details>
 
 <details>
@@ -155,5 +158,5 @@ terceros está en [Créditos](docs/CREDITOS.md).
 ---
 
 <sub><b>English.</b> A free, local, Spanish-language video studio. You write an idea and approve the script; the AI you already use
-(Claude, Codex, Antigravity, or almost any other through OpenCode) builds the video with HyperFrames, on brand, and writes the social
+(Claude, Codex, Antigravity, Muse, or almost any other through OpenCode) builds the video with HyperFrames, on brand, and writes the social
 copy. Run <code>Instalar.bat</code> on Windows or <code>bash instalar.sh</code> on macOS/Linux (experimental).</sub>

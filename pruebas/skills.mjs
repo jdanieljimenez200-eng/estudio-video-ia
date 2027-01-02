@@ -63,9 +63,10 @@ try {
     claude: (o, id) => { const l = o.args[o.args.indexOf('--disallowedTools') + 1].split(','); return [`Skill(${id})`, `Read(/.claude/skills/${id}/**)`, `Read(/.agents/skills/${id}/**)`].every((x) => l.includes(x)); },
     codex: (o, id) => o.args.some((x) => x.startsWith('skills.config=') && x.includes(`{name="${id}",enabled=false}`)),
     antigravity: (o, id) => JSON.parse(o.args[o.args.indexOf('--settings') + 1]).permissions.deny.includes(`read_file(${path.join(T, '.claude/skills', id).split(path.sep).join('/')})`),
+    muse: (o, id) => o.candado.split(' ').at(-1).split(',').includes(id),
     opencode: (o, id) => { const q = JSON.parse(o.permisos).permission; return q.skill[id] === 'deny' && Object.keys(q.skill)[0] === '*' && q.read[`.agents/skills/${id}/*`] === 'deny' && q.edit['entrada/*'] === 'deny'; },
   };
-  for (const ia of IAS) await paso(`${ia}: sabe cuáles usar, tiene cerradas las otras y se anota solo lo que abrió`, async () => {
+  for (const ia of [...IAS, 'muse']) await paso(`${ia}: sabe cuáles usar, tiene cerradas las otras y se anota solo lo que abrió`, async () => {
     const id = await pedir('SKILLS', { skills: { usar: ['motion-graphics'], evitar: ['embedded-captions'] } }); await post('empezar', { id, motor: ia, modelos });
     const x = de(await libre(), id), o = orden(), dicho = o.args.join(' '); assert.equal(o.ia, ia);
     assert.match(dicho, /con-skills=motion-graphics\b/); assert.match(dicho, /sin-skills=(embedded-captions,figma|figma,embedded-captions)\b/);

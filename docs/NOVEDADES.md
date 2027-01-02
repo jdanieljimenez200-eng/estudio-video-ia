@@ -11,7 +11,7 @@ Cómo pasarte a una versión nueva sin perder nada: [Actualizar](INSTRUCCIONES.m
 ## Más adelante
 
 - Actualizar con un botón, sin copiar carpetas a mano.
-- Probar Codex con una cuenta real.
+- Probar Codex y Muse con cuentas reales.
 - Revisar el uso diario en Mac y Linux.
 
 ¿Te falta algo? [Cuéntalo aquí](https://github.com/jdanieljimenez200-eng/estudio-video-ia/issues/new).
@@ -20,6 +20,9 @@ Cómo pasarte a una versión nueva sin perder nada: [Actualizar](INSTRUCCIONES.m
 
 Ya viene en **Descargar gratis**, aunque todavía no tiene número de versión.
 
+- **Muse, de Meta, como opción.** Puede hacer los clips cuando Google pide parar o se te acaban los créditos. Es de pago, 8 centavos de dólar por segundo:
+  tú pones el máximo en cada video y el estudio se detiene al llegar. También puede ser la IA que arma tus videos, con su propia suscripción.
+  **Todavía no se ha probado con una cuenta real:** empieza con un solo clip. [Cómo funciona](INSTRUCCIONES.md#los-clips-con-muse).
 - **Pega un repositorio de GitHub y tu IA te dice qué skills te sirven.** Lee las que trae, las compara con las que ya tienes y te explica en
   español cuáles ayudan a tus videos y cuáles no. Uno de prueba traía 229 y recomendó una. Nada se instala sin que lo elijas.
 - **Videos en menos tiempo.** La prueba de un video de 70 segundos con clips bajó de 12 minutos o más a menos de 5. Un final de 90 segundos
