@@ -130,7 +130,7 @@ const AYUDAS = {
   opencode: 'Aquí salen los modelos de las cuentas que conectaste. <b>Los gratuitos pueden guardar lo que envías para mejorar el modelo</b>: no los uses con datos privados de tus clientes. Los demás cobran según tu cuenta.',
   ritmo: 'Entre un clip y otro espera 2 minutos. Espera 5 si el anterior no salió, si ya van 6 en 24 horas o si Google avisó ese día de actividad inusual. Son tiempos prudentes: Google no publica sus límites y puede avisar de todos modos.',
   clipsde: '<b>Google Flow</b> usa los créditos de tu plan de Google. <b>Muse</b> es el generador de Meta: no usa créditos, cobra en dólares cada segundo de video a la tarjeta que pongas en su página. Sirve sobre todo cuando Google pide parar o se te acaban los créditos.',
-  topemuse: 'Lo máximo que se puede gastar en Muse para este video, sin contar impuestos. El estudio descuenta cada clip antes de pedirlo y se detiene al llegar. Si uno no sale lo cuenta como gastado, porque Meta no dice si lo cobra.',
+  topemuse: 'Lo máximo que se puede gastar en Muse para este video, sin contar impuestos. El estudio descuenta cada clip antes de pedirlo y se detiene al llegar. Si un clip ya empezado no sale, también lo cuenta como gastado, porque Meta no dice si lo cobra.',
   tope: 'Lo máximo que se puede gastar de tus créditos de Google Flow. Si hace falta más, no genera nada más y te avisa.',
   calidad: 'Todos los clips salen del mismo modelo, para que se parezcan. <b>Más barata:</b> el que menos créditos pide. <b>Mejor:</b> el mejor que quepa en tu máximo.',
 };

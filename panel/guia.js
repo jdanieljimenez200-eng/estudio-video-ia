@@ -140,7 +140,7 @@ const GUIA = [
 <ul>
 <li><b>Cuesta dinero, no créditos.</b> Meta cobra 8 centavos de dólar por segundo (precio de enero de 2027): cuatro clips de 8 segundos son US$2.56, sin contar impuestos. Meta no deja poner un tope de gasto en su página; lo pones aquí, en cada video, y el estudio nunca lo pasa.</li>
 <li><b>Se conecta una sola vez</b> con una clave de tu cuenta de Meta: <button class="btn" data-conectamuse>Conectar Muse</button></li>
-<li><b>Si algo se corta, no pagas dos veces.</b> El estudio recuerda los clips que ya pidió y los recoge cuando vuelvas a intentarlo. Si el corte llega justo al pedir uno, no puede saber si entró: lo cuenta como gastado y te avisa para que mires antes en la página de Meta.</li>
+<li><b>Si algo se corta, no pagas dos veces.</b> El estudio recuerda los clips que ya pidió y los recoge cuando vuelvas a intentarlo. Si el corte llega justo al pedir uno y no logra saber si entró, lo cuenta como gastado y te avisa para que mires antes en la página de Meta.</li>
 <li><b>Sale en 720p</b>, como varios de los de Flow. Un video 4:5 se pide en 3:4 y se recorta un poco.</li>
 <li><b>Es nuevo y aún no se ha probado con una cuenta real.</b> Empieza con un solo clip: pon US$0.64 de máximo y se detendrá después de uno de 8 segundos.</li>
 </ul>
